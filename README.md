@@ -2,48 +2,73 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-notePad++++ (also known as notePad4plus) is a Notepad++ alternative for Mac. This repository contains the free, open-source edition for Windows and Linux. Edit text files up to 2 GiB, replace text across folders with automatic backups, and preview Markdown as you write.
+notePad++++ (also known as notePad4plus) is an independent Notepad++ alternative for Mac. This repository contains the **free, open-source edition for Windows and Linux**. It opens text files up to 2 GiB, backs up files before folder-wide replacements, and previews Markdown as you type.
+
+[Downloads](#downloads) · [Open-source features](#features)
+
+![Mac workspace with project files, a column of filenames selected in Markdown, and the rendered table alongside it](docs/screenshots/macos-workspace.webp)
+
+*On macOS, the blue line connects the Markdown table you're editing to its live preview.*
 
 ## Downloads
 
-- On **macOS**, download the app for free and purchase Pro in the app to unlock advanced features. [Explore notePad++++ for Mac](https://notepad-plus-plus-mac.com/en/) · **[Download on the Mac App Store](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?mt=12)**
+- **macOS** — Free download with optional Pro features. [Mac App Store](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?mt=12) · [China mainland store](https://apps.apple.com/cn/app/id6759166160) · [Mac overview](https://notepad-plus-plus-mac.com/en/)
 - **Windows x64**: [Download Lite](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-windows-lite.1).
 - **Linux amd64**: [Download the DEB preview](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-deb.1), tested on Ubuntu 24.04 LTS and Debian 13.
 - [Build the Windows or Linux edition from source](#development).
 
-**Mac App Store rating snapshot** · 4.8 out of 5 from 611 ratings
+## Switching from Notepad++ on Windows to a Mac
 
-![macOS rating screenshot showing 4.8 out of 5 from 611 ratings](docs/screenshots/macos-rating.png)
+The [Notepad++ for Mac guide](https://notepad-plus-plus-mac.com/en/notepad-plus-plus-for-mac/?utm_source=github&utm_medium=referral&utm_campaign=notepad_for_mac&utm_content=readme_en) maps Windows shortcuts to their Mac equivalents and shows how to compare two drafts, edit a column, and search across files in notePad++++.
+
+<details>
+<summary>Mac App Store · 4.8 out of 5 from 673 ratings as of December 16, 2026. About 37,400 first-time downloads from January 1 through December 14, 2026.</summary>
+
+![Mac App Store rating distribution for notePad++++, averaging 4.8 out of 5 across 673 ratings](docs/screenshots/macos-rating.png)
+
+</details>
 
 ## Feature highlights
 
-These screenshots show notePad++++ on macOS.
+### Review two drafts in one window
 
-### Tabs and syntax highlighting
+The old draft on the right says Tuesday. The revision on the left says Thursday. With four editable panes on Mac, you can keep the release checklist and project notes above both drafts.
 
-Keep related files open in tabs and read highlighted JSON beside its structure tree.
+![Four Mac editor panes with a checklist and notes above two drafts that differ in release day and support hours](docs/screenshots/macos-four-panes.webp)
 
-![notePad++++ on macOS showing tabs, highlighted JSON, and a JSON tree](docs/screenshots/macos-tabs.webp)
+### Trace an HTML heading back to its source (Pro on Mac)
 
-### Column editing
+All three cards share the same markup. Turn on **Preview and code location** and click “Creek Bridge” in the preview. The blue line points to its `<h2>` on line 23.
 
-Select a rectangular block to change the same part of several aligned lines at once.
+![A blue line connects Creek Bridge in the HTML preview to its heading on line 23](docs/screenshots/macos-html-locator.webp)
 
-![Column selection highlighting the same prefix across five lines in notePad++++ on macOS](docs/screenshots/macos-column-editing.webp)
+## Try it on a Mac with five sample files
 
-### Folder search
+[Download the sample files (ZIP)](https://notepad-plus-plus-mac.com/samples/notepad-mac-feature-demo.zip) and unzip them. Open only the `inputs` folder as your workspace to keep the reference files in `expected` out of the search.
 
-Search across the files in a workspace and open a match to see it in context.
+### Change five prefixes at once
 
-![Workspace search for customer IDs in sample log files in notePad++++ on macOS](docs/screenshots/macos-folder-search.webp)
+In `02-column-editing.txt`, hold Option and drag over just the letters `OLD` on lines 5–9. Type `NEW` once. The field names, status values and instructions stay intact.
 
-### Live Markdown preview
+![A rectangular selection covers only the five OLD prefixes, leaving each field name and status outside the selection](docs/screenshots/macos-column-editing.webp)
 
-Write Markdown beside a live preview of your headings, checklists, tables, and code.
+### Find 14 matching lines and change just four
 
-![Markdown source beside the rendered checklist and table in notePad++++ on macOS](docs/screenshots/macos-markdown-preview.webp)
+Search the workspace for `customer_id` as plain text. You should see **14 matching lines in 5 files**. Open a match in `04-app-log.txt` to see why some hits should stay untouched. They record past events.
+
+Open `03-search-replace.txt`, press ⌘F and enable **Advanced Regex**. Find `customer_id=([0-9]+)` and replace it with `client_id=$1`. The `$1` keeps the original number. Check for **4 matches** in this file before clicking **Replace All**.
+
+![Mac Search and Replace panel with the field pattern, replacement and a counter showing match 1 of 4](docs/screenshots/macos-regex-replace.webp)
+
+Check your result against `expected/03-search-replace.txt`. The online comparison below shows the original and revised files. IDs 1001–1004 stay intact, as do the account and invoice fields.
+
+![Online comparison with customer_id in red on the left and client_id in green on the right, preserving all four numbers](docs/screenshots/customer-id-comparison.webp)
 
 ## Features
+
+The following features apply to the open-source Windows and Linux edition. Here it is on Ubuntu. Expand `settings` in the JSON tree to check the retry count and timeout beside the source.
+
+![Ubuntu edition showing config.json beside a JSON tree with 5 retries and a 45-second timeout](docs/screenshots/ubuntu-json-preview.webp)
 
 Open up to 100 tabs. When you quit, the editor keeps unsaved new documents and changes to existing files so you can pick up where you left off. If it fails to save the drafts, it shows a warning and keeps the window open.
 

@@ -2,48 +2,73 @@
 
 [English](README.md) · **简体中文**
 
-本仓库提供 notePad++++（也叫 notePad4plus）的 Windows 和 Linux 免费开源版。支持编辑最大 2 GiB 的文本文件、在整个文件夹中查找和替换文本，并在替换前自动备份文件。写 Markdown 时可以实时预览。
+notePad++++（也叫 notePad4plus）是一款独立开发的文本编辑器，在 Mac 上可作为 Notepad++ 的替代品。本仓库提供 **Windows 和 Linux 免费开源版**。开源版支持编辑最大 2 GiB 的文本文件，批量替换前会自动备份文件，编写 Markdown 时可以实时预览。
+
+[下载各平台版本](#下载) · [查看开源版功能](#功能)
+
+![Mac 版工作区，左侧为项目文件，中间按列选中 Markdown 表格里的文件名，右侧同步预览表格](docs/screenshots/macos-workspace.webp)
+
+*Mac 版中，蓝线把正在编辑的 Markdown 表格和右侧预览连在一起。*
 
 ## 下载
 
-- **macOS** 免费下载，可在应用内购买 Pro。[了解 notePad++++ Mac 版](https://notepad-plus-plus-mac.com) · **[从 Mac App Store 下载](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?mt=12)**
+- **macOS** — [从 Mac App Store 免费下载](https://apps.apple.com/cn/app/id6759166160)，可在应用内选购 Pro。[了解 Mac 版](https://notepad-plus-plus-mac.com)
 - **Windows x64**：[下载 Lite 版](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-windows-lite.1)。
 - **Linux amd64**：[下载 DEB 预览版](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-deb.1)，已在 Ubuntu 24.04 LTS 和 Debian 13 测试。
 - [从源码构建 Windows 或 Linux 版](#开发)。
 
-**macOS 评分截图** · 4.8 / 5，611 个评分
+## 从 Windows 上的 Notepad++ 换到 Mac
 
-![macOS 评分截图显示 611 个评分，平均 4.8 分，满分 5 分](docs/screenshots/macos-rating.png)
+[Notepad++ for Mac 图文指南（英文）](https://notepad-plus-plus-mac.com/en/notepad-plus-plus-for-mac/?utm_source=github&utm_medium=referral&utm_campaign=notepad_for_mac&utm_content=readme_zh_cn)列出了 Windows 和 Mac 的常用快捷键对照表，并用实例演示如何在 notePad++++ 中比较两份草稿、按列编辑和跨文件搜索。
+
+<details>
+<summary>Mac App Store · 截至 2026 年 12 月 16 日，673 个评分，平均 4.8 分（满分 5 分）。2026 年 1 月 1 日至 12 月 14 日，首次下载约 3.74 万次。</summary>
+
+![notePad++++ 在 Mac App Store 的评分分布，673 个评分，平均 4.8 分](docs/screenshots/macos-rating.png)
+
+</details>
 
 ## 功能截图
 
-以下截图来自 notePad++++ 的 macOS 版。
+### 在同一个窗口核对两版草稿
 
-### 多标签与语法高亮
+发布日期从周二改到了周四。把两版草稿并排放在下方，上方留给发布清单和项目笔记。在 Mac 版的四格视图里，每一格都能直接编辑。
 
-把相关文件放在多个标签里，编辑器左侧显示带语法高亮的 JSON，右侧展示结构树。
+![Mac 版四格分屏，上面是清单和笔记，下面是发布日期和支持时间不同的两版草稿](docs/screenshots/macos-four-panes.webp)
 
-![notePad++++ macOS 版中的文件标签、JSON 语法高亮和结构树](docs/screenshots/macos-tabs.webp)
+### 从网页预览找到对应的 HTML 代码（Mac 版 Pro 功能）
 
-### 列编辑
+三张卡片的 HTML 结构相同。开启 **Preview and code location** 后，点右边的「Creek Bridge」，蓝线就会指向左侧第 23 行的 `<h2>` 标题。
 
-选中矩形区域，一次修改多行中对齐的文字。
+![预览中选中的 Creek Bridge 通过蓝线连接到第 23 行的 HTML 标题](docs/screenshots/macos-html-locator.webp)
 
-![notePad++++ macOS 版通过列选择同时选中五行相同的前缀](docs/screenshots/macos-column-editing.webp)
+## 在 Mac 上用五个文件试一试
 
-### 文件夹搜索
+[下载示例文件（ZIP）](https://notepad-plus-plus-mac.com/samples/notepad-mac-feature-demo.zip)并解压。只把 `inputs` 文件夹作为工作区打开，避免搜到 `expected` 里的参考答案。
 
-在整个工作区里搜索内容，打开任意匹配结果查看上下文。
+### 一次改掉五行的前缀
 
-![notePad++++ macOS 版在工作区中搜索示例日志里的客户编号](docs/screenshots/macos-folder-search.webp)
+打开 `02-column-editing.txt`，按住 Option 拖选第 5 至 9 行开头的 `OLD`，输入一次 `NEW`。右边的字段名和状态会保留，说明文字里的 `OLD` 也不会变。
 
-### Markdown 实时预览
+![矩形选区只覆盖五行开头的 OLD，右侧的字段和状态都在选区外](docs/screenshots/macos-column-editing.webp)
 
-一边编写 Markdown，一边预览标题、任务清单、表格和代码块。
+### 找到 14 行，只改其中 4 行
 
-![notePad++++ macOS 版将 Markdown 源码与渲染后的清单和表格并排显示](docs/screenshots/macos-markdown-preview.webp)
+在工作区按普通文本搜索 `customer_id`，会在 **5 个文件中找到 14 行**。点开 `04-app-log.txt` 看看，其中几行是需要保留的历史日志。
+
+打开 `03-search-replace.txt`，按 ⌘F，开启 **Advanced Regex**。查找 `customer_id=([0-9]+)`，替换为 `client_id=$1`。这里的 `$1` 会保留原编号。确认当前文件只有 **4 处匹配**，再点 **Replace All**。
+
+![Mac 版替换面板中已经填好查找和替换内容，右上角显示当前是四处匹配中的第一处](docs/screenshots/macos-regex-replace.webp)
+
+把结果与 `expected/03-search-replace.txt` 对照。下图用网页版对比工具显示修改前后，编号 1001 至 1004 都保留了，下面的账户和发票字段也没变。
+
+![在线对比结果，左侧红色为原来的 customer_id，右侧绿色为新的 client_id，四个编号一一对应](docs/screenshots/customer-id-comparison.webp)
 
 ## 功能
+
+以下功能适用于 Windows 和 Linux 免费开源版。下图是 Ubuntu 版，展开右侧 JSON 树里的 `settings`，就能核对左侧配置中的重试次数和超时时间。
+
+![Ubuntu 版左侧为 config.json 源码，右侧展开 settings，显示重试 5 次、超时 45 秒](docs/screenshots/ubuntu-json-preview.webp)
 
 最多可打开 100 个标签。退出时会保留未保存的新文档和现有文件里的修改，下次打开后可继续编辑。暂存失败时，编辑器会提示并保留窗口。
 
