@@ -12,14 +12,14 @@ notePad++++ (also known as notePad4plus) is an independent Notepad++ alternative
 
 ## Downloads
 
-- **macOS** — Free download with optional Pro features. [Mac App Store](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?mt=12) · [China mainland store](https://apps.apple.com/cn/app/id6759166160) · [Mac overview](https://notepad-plus-plus-mac.com/en/)
+- **macOS** — Free download with optional Pro features. [Mac App Store](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12) · [China mainland store](https://apps.apple.com/cn/app/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12) · [Mac overview](https://notepad-plus-plus-mac.com/github/readme-en/)
 - **Windows x64**: [Download Lite](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-windows-lite.1).
 - **Linux amd64**: [Download the DEB preview](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-deb.1), tested on Ubuntu 24.04 LTS and Debian 13.
 - [Build the Windows or Linux edition from source](#development).
 
 ## Switching from Notepad++ on Windows to a Mac
 
-The [Notepad++ for Mac guide](https://notepad-plus-plus-mac.com/en/notepad-plus-plus-for-mac/?utm_source=github&utm_medium=referral&utm_campaign=notepad_for_mac&utm_content=readme_en) maps Windows shortcuts to their Mac equivalents and shows how to compare two drafts, edit a column, and search across files in notePad++++.
+The [Notepad++ for Mac guide](https://notepad-plus-plus-mac.com/github/readme-en/guide/?utm_source=github&utm_medium=referral&utm_campaign=notepad_for_mac&utm_content=readme_en) maps Windows shortcuts to their Mac equivalents and shows how to compare two drafts, edit a column, and search across files in notePad++++.
 
 <details>
 <summary>Mac App Store · 4.8 out of 5 from 673 ratings as of December 16, 2026. About 37,400 first-time downloads from January 1 through December 14, 2026.</summary>

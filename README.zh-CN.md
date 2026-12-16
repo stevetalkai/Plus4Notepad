@@ -12,14 +12,14 @@ notePad++++（也叫 notePad4plus）是一款独立开发的文本编辑器，�
 
 ## 下载
 
-- **macOS** — [从 Mac App Store 免费下载](https://apps.apple.com/cn/app/id6759166160)，可在应用内选购 Pro。[了解 Mac 版](https://notepad-plus-plus-mac.com)
+- **macOS** — [从 Mac App Store 免费下载](https://apps.apple.com/cn/app/id6759166160?pt=118772193&ct=gh_readme_zh_direct&mt=12)，可在应用内选购 Pro。[了解 Mac 版](https://notepad-plus-plus-mac.com/github/readme-zh-cn/)
 - **Windows x64**：[下载 Lite 版](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-windows-lite.1)。
 - **Linux amd64**：[下载 DEB 预览版](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-deb.1)，已在 Ubuntu 24.04 LTS 和 Debian 13 测试。
 - [从源码构建 Windows 或 Linux 版](#开发)。
 
 ## 从 Windows 上的 Notepad++ 换到 Mac
 
-[Notepad++ for Mac 图文指南（英文）](https://notepad-plus-plus-mac.com/en/notepad-plus-plus-for-mac/?utm_source=github&utm_medium=referral&utm_campaign=notepad_for_mac&utm_content=readme_zh_cn)列出了 Windows 和 Mac 的常用快捷键对照表，并用实例演示如何在 notePad++++ 中比较两份草稿、按列编辑和跨文件搜索。
+[Notepad++ for Mac 图文指南（英文）](https://notepad-plus-plus-mac.com/github/readme-zh-cn/guide/?utm_source=github&utm_medium=referral&utm_campaign=notepad_for_mac&utm_content=readme_zh_cn)列出了 Windows 和 Mac 的常用快捷键对照表，并用实例演示如何在 notePad++++ 中比较两份草稿、按列编辑和跨文件搜索。
 
 <details>
 <summary>Mac App Store · 截至 2026 年 12 月 16 日，673 个评分，平均 4.8 分（满分 5 分）。2026 年 1 月 1 日至 12 月 14 日，首次下载约 3.74 万次。</summary>
