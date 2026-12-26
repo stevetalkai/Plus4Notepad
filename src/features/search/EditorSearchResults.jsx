@@ -35,9 +35,9 @@ function OpenSearchResults({ state, actions }) {
         {view === 'text' && <button className="search-results-select-all" disabled={!matches.length}
           title={t('app.search_select_all_help')} onClick={selectAll}>{t('app.select_all')}</button>}
         <button className="search-results-pill search-results-copy" disabled={!matches.length || disabled}
-          title={t('app.copy_all_search_results')} onClick={actions.copyAll}><Copy size={12} />{t('app.copy_all')}</button>
+          title={t('app.copy_all_search_results')} onClick={actions.copyAll}><Copy size={12} />{results.isTruncated ? t('app.search.copy_first', { count: matches.length }) : t('app.copy_all')}</button>
         <button className="search-results-pill search-results-extract" disabled={!matches.length || disabled}
-          title={t('app.extract_matching_lines_to_new_tab')} onClick={actions.extractResults}><ArrowUpRight size={12} />{t('app.extract_to_new_tab')}</button>
+          title={t('app.extract_matching_lines_to_new_tab')} onClick={actions.extractResults}><ArrowUpRight size={12} />{results.isTruncated ? t('app.search.extract_first', { count: matches.length }) : t('app.extract_to_new_tab')}</button>
         <button className="search-results-close" onClick={actions.closeResults} aria-label={t('app.close_search_results')} title={t('app.close_search_results')}><X size={12} /></button>
       </header>
       {!matches.length ? <div className="search-results-empty"><strong>{t('app.no_matches_in_current_file_2')}</strong>

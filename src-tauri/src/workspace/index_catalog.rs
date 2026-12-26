@@ -34,8 +34,12 @@ impl Catalog {
 
     fn file(&self, relative: &Path) -> File {
         let path = self.root.join(relative).to_string_lossy().into_owned();
+        #[cfg(windows)]
+        let searchable = path.replace('\\', "/");
+        #[cfg(not(windows))]
+        let searchable = &path;
         File {
-            folded_path: FoldedText::new(&path),
+            folded_path: FoldedText::new(&searchable),
             entry: IndexEntry {
                 id: uuid::Uuid::new_v4().to_string(),
                 name: relative
@@ -150,7 +154,10 @@ impl Catalog {
                 "index membership changed; search again",
             ));
         }
-        let query = folded_query(request.query.trim());
+        let query = request.query.trim();
+        #[cfg(windows)]
+        let query = query.replace('\\', "/");
+        let query = folded_query(&query);
         let mut entries = Vec::new();
         let mut total = 0;
         for file in self

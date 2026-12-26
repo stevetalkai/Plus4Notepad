@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { SQLPanel } from '../sqlPreview/SQLPanel.jsx';
+import { CSVPreview } from '../csv/CSVPreview.jsx';
 import { useJSONExplorer } from '../jsonExplorer/useJSONExplorer.js';
 import { useYAMLExplorer } from '../yamlExplorer/useYAMLExplorer.js';
 import { YAMLColumnExplorer } from '../yamlExplorer/YAMLColumnExplorer.jsx';
@@ -14,7 +16,7 @@ function initialRatio() {
   try { return readStoredPreviewWidthRatio(globalThis.localStorage); } catch { return DEFAULT_PREVIEW_WIDTH_RATIO; }
 }
 
-export function StructuredPreviewArea({ session, split, enabled, kind, busy, onClose, children }) {
+export function StructuredPreviewArea({ session, split, enabled, kind, locale, notify, busy, onClose, children }) {
   const row = useRef(null), stopDrag = useRef(null);
   const [ratio, setRatio] = useState(initialRatio), [dragging, setDragging] = useState(false);
   const json = useJSONExplorer({ session, split, enabled: enabled && kind === 'json' });
@@ -47,10 +49,14 @@ export function StructuredPreviewArea({ session, split, enabled, kind, busy, onC
         const next = { ArrowLeft: ratio + .025, ArrowRight: ratio - .025, Home: .2, End: .8 }[event.key];
         if (next !== undefined) { event.preventDefault(); event.stopPropagation(); changeRatio(next); }
       }} />
-      <aside className="json-preview-pane" aria-label={t(kind === 'yaml' ? 'app.yaml_structure' : 'app.json_structure')} style={styles.preview}>
+      <aside className="json-preview-pane preview-shell" aria-label={t(kind === 'csv' || kind === 'sql' ? 'app.preview' : kind === 'yaml' ? 'app.yaml_structure' : 'app.json_structure')} style={styles.preview}>
         <button type="button" className="json-preview-close" disabled={busy} aria-label={t('app.hide_preview')}
           title={t('app.hide_preview')} onClick={onClose}><X size={14} /></button>
-        {kind === 'yaml' ? <YAMLColumnExplorer state={yaml} actions={yaml.controller} disabled={busy} />
+        {kind === 'sql' ? <SQLPanel key={session.activeId} session={session} editorRef={split.primaryEditor}
+          locale={locale} notify={notify} busy={busy} />
+          : kind === 'csv' ? <CSVPreview key={session.activeId} entry={session.entries.get(session.activeId)}
+          editorRef={split.primaryEditor} locale={locale} busy={busy} notify={notify} />
+          : kind === 'yaml' ? <YAMLColumnExplorer state={yaml} actions={yaml.controller} disabled={busy} />
           : <JSONColumnExplorer state={json} actions={json.controller} disabled={busy} />}
       </aside></>}
   </section>;

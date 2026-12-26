@@ -1,3 +1,4 @@
+import { denseSliceMatches } from "./denseSliceMatches.js";
 // 流式文档的分片异步搜索核心。
 //
 // 同步的 model.findMatches 在 1GB 文件上会卡住主线程数秒，这里把搜索按行区间切成小片，片与片之间
@@ -11,7 +12,7 @@
 // 贪婪命中顶到重叠区末尾时把重叠扩大 4 倍重搜本片，直到上限 STREAMED_SEARCH_MAX_OVERLAP_LINES。
 // 已知限制：跨越行数超过重叠、且尾部不在重叠区内的命中会漏掉（正则无法从片尾续跑，整篇物化又不可行）。
 
-/** 全局命中上限：查找全部、计数、全部替换都以此为界。 */
+/** 流式文档全部替换的上限。完整计数和列表展示不受此限制。 */
 export const STREAMED_SEARCH_MAX_MATCHES = 20000;
 /** 片大小（行数）的起步值与上下界。 */
 export const STREAMED_SEARCH_DEFAULT_SLICE_LINES = 50000;
@@ -34,7 +35,12 @@ export const ScanStatus = Object.freeze({
   disposed: "disposed",
 });
 
-const MONACO_UNLIMITED = 1073741824;
+const MAX_SLICE_MATCHES = 8192;
+
+export function someMatch(matches, test) {
+  for (const match of matches) if (test(match)) return true;
+  return false;
+}
 
 /** 与 Monaco 判定一致：字面量含换行，或正则源码含 \n / \r / \W 时按多行搜索。 */
 export function isMultilineQuery(query, isRegex) {
@@ -130,13 +136,20 @@ const toPlainRange = (range) => ({
 });
 
 /** 标准匹配器：在给定范围内调用 model.findMatches，返回按位置排序的范围数组。 */
-export function createFindMatchesMatcher({ query, isRegex = false, matchCase = false, wordSeparators = null }) {
+export function createFindMatchesMatcher({ query, isRegex = false, matchCase = false, wordSeparators = null, expand = null }) {
   return {
     multiline: isMultilineQuery(query, isRegex),
     find(model, range, limit) {
-      const monacoLimit = Number.isFinite(limit) ? Math.max(1, limit) : MONACO_UNLIMITED;
-      return model.findMatches(query, range, isRegex, matchCase, wordSeparators, false, monacoLimit)
-        .map((match) => toPlainRange(match.range));
+      if (expand) {
+        return { [Symbol.iterator]: () => denseSliceMatches(model, range, { query, isRegex, matchCase, wordSeparators, expand }) };
+      }
+      const probe = Math.min(limit, MAX_SLICE_MATCHES + 1);
+      const matches = model.findMatches(query, range, isRegex, matchCase, wordSeparators, false, probe);
+      if (matches.length <= MAX_SLICE_MATCHES) return matches.map(match => toPlainRange(match.range));
+      // 重叠边界检测与正式收集分别遍历，不能复用已耗尽的迭代器。
+      return {
+        [Symbol.iterator]: () => denseSliceMatches(model, range, { query, isRegex, matchCase, wordSeparators }),
+      };
     },
   };
 }
@@ -198,8 +211,8 @@ function recordSlice(context, startedAt) {
 /**
  * 从 `from` 向后扫描到 `toLine`（含），收集起点不早于 `from` 的命中，最多 `limit` 条。
  * `skipRange`：与之完全相同的命中不计（「查找下一个」跳过当前选中的那一条）。
- * `onMatch(range)`：每收下一条命中时同步回调。
- * 返回 { status, matches, stats }；status 为 limit 时表示还可能有更多命中。
+ * `retainLimit` 只限制保留的范围数，`onMatch(range, number)` 仍收到每条命中及其序号。
+ * 返回 { status, matches, matchCount, stats }；status 为 limit 时表示还可能有更多命中。
  */
 export async function scanForward(model, matcher, options = {}) {
   const context = createScanContext(model, options);
@@ -210,8 +223,10 @@ export async function scanForward(model, matcher, options = {}) {
   const skipRange = options.skipRange || null;
   const onMatch = options.onMatch || (() => {});
   const matches = [];
+  const retainLimit = options.retainLimit ?? limit;
+  let matchCount = 0;
   const totalLines = Math.max(0, toLine - from.lineNumber + 1);
-  const done = (status) => ({ status, matches, stats: context.stats });
+  const done = (status) => ({ status, matches, matchCount, stats: context.stats });
 
   let last = null;
   // 收下一条命中；返回 true 表示已达上限。
@@ -219,10 +234,11 @@ export async function scanForward(model, matcher, options = {}) {
     if (comparePositions(rangeStart(range), from) < 0) return false;
     if (skipRange && rangesEqual(range, skipRange)) return false;
     if (last && rangesEqual(range, last)) return false;
-    matches.push(range);
+    if (matches.length < retainLimit) matches.push(range);
     last = range;
-    onMatch(range);
-    return matches.length >= limit;
+    matchCount++;
+    onMatch(range, matchCount);
+    return matchCount >= limit;
   };
 
   if (totalLines === 0 || limit <= 0) {
@@ -274,9 +290,9 @@ export async function scanForward(model, matcher, options = {}) {
         startColumn: position.column,
         endLineNumber: searchEndLine,
         endColumn: searchEndColumn,
-      }, limit - matches.length + 2);
+      }, limit - matchCount + 2);
       // 跨行命中顶到重叠区末尾：可能被截断，扩大重叠重搜本片。
-      const touchesEnd = matcher.multiline && searchEndLine < lineCount && found.some((range) => (
+      const touchesEnd = matcher.multiline && searchEndLine < lineCount && someMatch(found, (range) => (
         range.startLineNumber <= endLine
         && range.endLineNumber === searchEndLine
         && range.endColumn === searchEndColumn
@@ -298,7 +314,7 @@ export async function scanForward(model, matcher, options = {}) {
     if (last && comparePositions(rangeEnd(last), position) > 0) {
       position = rangeEnd(last);
     }
-    context.onProgress(Math.min(totalLines, position.lineNumber - from.lineNumber), totalLines, matches.length);
+    context.onProgress(Math.min(totalLines, position.lineNumber - from.lineNumber), totalLines, matchCount);
   }
   return done(ScanStatus.complete);
 }

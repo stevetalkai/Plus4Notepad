@@ -112,6 +112,11 @@ fn catalog_rejects_half_expanded_filename_matches_without_changing_index_ids_or_
     assert_eq!(query(&catalog, "/i").total, 0);
     assert_eq!(query(&catalog, "STRASSE").total, 1);
     assert_eq!(query(&catalog, "/ffi").total, 1);
+    #[cfg(windows)]
+    assert_eq!(
+        query(&catalog, r"\ffi").entries[0].id,
+        query(&catalog, "/ffi").entries[0].id
+    );
     assert_eq!(query(&catalog, "/i\u{307}").total, 1);
     let after = query(&catalog, "");
     assert_eq!(before.revision, after.revision);
@@ -292,6 +297,10 @@ fn bounded_scan_reads_unexpanded_directories_and_skips_hidden_excluded_and_speci
     );
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn scan_cancellation_and_root_replacement_reject_old_result() {
     let fixture = Fixture::new();

@@ -1,0 +1,8 @@
+.toolbar-visibility-settings { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
+.toolbar-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.toolbar-settings-heading h3 { margin: 0; font-size: 13px; }
+.toolbar-settings-heading > div { display: flex; gap: 8px; }
+.toolbar-settings-heading button { padding: 5px 10px; font-size: 12px; }
+.toolbar-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; margin-top: 16px; padding: 16px; background: var(--canvas); border: 1px solid var(--border); border-radius: 8px; }
+.toolbar-settings-grid label { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
+.toolbar-visibility-settings p { color: var(--muted); font-size: 12px; line-height: 1.6; }

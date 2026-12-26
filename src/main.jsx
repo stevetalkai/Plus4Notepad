@@ -11,6 +11,7 @@ import './styles/diskChanges.css';
 import './styles/fileHistory.css';
 import './styles/splitEditor.css';
 import './styles/startup.css';
+import './features/preview/previewTheme.css';
 
 const root = createRoot(document.getElementById('root'));
 function StartupMessage({ failed = false }) {

@@ -1,4 +1,4 @@
-export function installSplitPointerDrag(event, onPosition, onFinish, axis = 'x') {
+export function installSplitPointerDrag(event, onPosition, onFinish, axis = 'column') {
   const handle = event.currentTarget;
   const owner = handle.ownerDocument;
   const window = owner.defaultView;
@@ -20,9 +20,9 @@ export function installSplitPointerDrag(event, onPosition, onFinish, axis = 'x')
   const move = (next) => {
     if (!matches(next)) return;
     if (!(next.buttons & 1)) { cleanup(); return; }
-    onPosition(axis === 'y' ? next.clientY : next.clientX);
+    onPosition(axis === 'row' ? next.clientY : next.clientX);
   };
-  const up = (next) => { if (matches(next)) { onPosition(axis === 'y' ? next.clientY : next.clientX); cleanup(); } };
+  const up = (next) => { if (matches(next)) { onPosition(axis === 'row' ? next.clientY : next.clientX); cleanup(); } };
   const cancel = (next) => { if (matches(next)) cleanup(); };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
@@ -31,6 +31,6 @@ export function installSplitPointerDrag(event, onPosition, onFinish, axis = 'x')
   owner.addEventListener('visibilitychange', cleanup);
   handle.addEventListener('lostpointercapture', cancel);
   handle.setPointerCapture?.(pointerId);
-  onPosition(axis === 'y' ? event.clientY : event.clientX);
+  onPosition(axis === 'row' ? event.clientY : event.clientX);
   return cleanup;
 }

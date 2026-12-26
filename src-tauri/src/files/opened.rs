@@ -1,5 +1,5 @@
 use super::{storage, DocumentFile, FileError, FileRecord, FileSessions};
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 pub(crate) fn register(
     state: &FileSessions,
@@ -10,12 +10,36 @@ pub(crate) fn register(
         .0
         .lock()
         .map_err(|_| FileError::new("state", "file state unavailable"))?;
+    Ok(register_into(&mut records, record, text).0)
+}
+
+/// Register one native read or an authorized comparison pair under one lock.
+/// New-record ownership lets a wrapping app release only its own handles.
+pub(crate) fn register_many(
+    state: &FileSessions,
+    input: Vec<(FileRecord, String)>,
+) -> Result<Vec<(DocumentFile, bool)>, FileError> {
+    let mut records = state
+        .0
+        .lock()
+        .map_err(|_| FileError::new("state", "file state unavailable"))?;
+    Ok(input
+        .into_iter()
+        .map(|(record, text)| register_into(&mut records, record, text))
+        .collect())
+}
+
+fn register_into(
+    records: &mut HashMap<String, FileRecord>,
+    record: FileRecord,
+    text: String,
+) -> (DocumentFile, bool) {
     if let Some((id, current)) = records
         .iter()
         .find(|(_, current)| current.path == record.path)
     {
         // Reopening activates the existing model. Accepting a disk reload is separate.
-        return Ok(DocumentFile::from_record(id.clone(), current, text));
+        return (DocumentFile::from_record(id.clone(), current, text), false);
     }
     // Pending open replies also own records. The document session enforces
     // the visible-tab limit after preparing the new model, then releases an
@@ -23,7 +47,7 @@ pub(crate) fn register(
     let id = uuid::Uuid::new_v4().to_string();
     let document = DocumentFile::from_record(id.clone(), &record, text);
     records.insert(id, record);
-    Ok(document)
+    (document, true)
 }
 
 pub fn register_bytes(

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { desktop } from '../../platform/desktop.js';
 import { aiErrorMessage } from './aiMessages.js';
+import { scheduleProviderRefresh } from './aiProviderRefresh.js';
 
 // The settings view from Rust: Base URL, model, translation target, whether a
 // key is saved (never the key itself) and the provider catalog.
@@ -24,6 +25,8 @@ export function useAISettings(platform = desktop) {
       return null;
     }
   }, []);
+  useEffect(() => scheduleProviderRefresh(settings?.providerPolicy?.showOpenAiKey ? undefined : settings?.providerPolicy?.allProvidersAvailableAt,
+    () => run(() => platform.getAiSettings())), [settings?.providerPolicy?.allProvidersAvailableAt, platform, run]);
   return {
     settings, error,
     save: update => run(() => platform.saveAiSettings(update)),

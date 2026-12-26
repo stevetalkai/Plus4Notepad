@@ -1,11 +1,15 @@
-/* Fixed main SQLAssistantToolbarButton: 34px blue gradient circle, 12px inset. */
-.sql-tools { position: absolute; top: 12px; right: 24px; z-index: 9; }
-.sql-tools-button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%;
+.split-editor-body:has(> .sql-tools) { padding-top: 37px; }
+.sql-tools { position: absolute; inset: 0 0 auto; height: 37px; z-index: 9;
+  display: flex; align-items: center; justify-content: flex-end; padding-inline: 8px;
+  border-bottom: 1px solid var(--hairline); }
+.sql-tools-button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px;
+  font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; border-radius: 8px;
   color: #fff; border: 1px solid #61a6fa9e; background: linear-gradient(180deg, #3575f6, #1f40b0);
   box-shadow: 0 6px 14px #2563eb4d, inset 0 1px 0 #ffffff40; transition: background .12s ease, box-shadow .12s ease; }
 .sql-tools-button:hover:not(:disabled) { background: linear-gradient(180deg, #4b8dff, #2663eb); box-shadow: 0 8px 18px #2563eb60; }
+.sql-tools-button[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
 .sql-tools-button:disabled { opacity: .42; }
-.sql-tools-menu { position: absolute; top: 40px; right: 0; min-width: 206px; padding: 5px; border: 1px solid var(--hairline);
+.sql-tools-menu { position: absolute; top: 36px; right: 8px; min-width: min(206px, 95%); padding: 5px; border: 1px solid var(--hairline);
   border-radius: 10px; background: var(--dialog); color: var(--text); box-shadow: var(--popover-shadow); font-size: 12.5px;
   animation: ui-fade-in var(--dur-fast) var(--ease-out); }
 .sql-tools-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--hairline); }

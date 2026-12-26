@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronsRight, ClipboardCopy, Columns2, Copy, FilePlus2, FileText, Flag, Folder, Pencil, Search, TextCursorInput, Trash2 } from 'lucide-react';
 import { t } from '../../i18n/zh-Hans.js';
 import './workspaceNodeMenu.css';
-import { EditorGroupPicker } from '../split/EditorGroupPicker.jsx';
+import { EditorGroupItems } from '../split/EditorGroupItems.jsx';
 
 // Keep the relative order of migrated actions in main FileTreeView+Nodes.
 export function WorkspaceNodeMenu({ target, baseline, onAction, onDismiss, onRename }) {
@@ -42,10 +42,9 @@ export function WorkspaceNodeMenu({ target, baseline, onAction, onDismiss, onRen
     {target.isDirectory && <><button role="menuitem" onClick={() => run('workspace-search-folder')}>
       <Search size={13} /><span>{t('app.folder_search_here')}</span></button><div role="separator" /></>}
     {!target.isDirectory && <><button role="menuitem" onClick={() => run('workspace-file')}>
-      <FileText size={13} /><span>{t('app.open_in_editor')}</span></button><div role="separator" /></>}
-    {!target.isDirectory && <details><summary>{t('app.open_in_editor_group')}</summary><EditorGroupPicker onSelect={group => {
-      onDismiss(); onAction('workspace-file-group', undefined, { nodeId: target.nodeId, group });
-    }} /></details>}
+      <FileText size={13} /><span>{t('app.open_in_editor')}</span></button>
+      <EditorGroupItems onSelect={group => { onDismiss(); onAction('workspace-group-file', undefined, { nodeId: target.nodeId, group }); }} />
+      <div role="separator" /></>}
     <button role="menuitem" onClick={onRename}><Pencil size={13} /><span>{t('app.rename')}</span></button>
     <div role="separator" />
     <button role="menuitem" onClick={() => runUtility('workspace-show-node')}><Folder size={13} /><span>{t('app.reveal_in_file_manager')}</span></button>

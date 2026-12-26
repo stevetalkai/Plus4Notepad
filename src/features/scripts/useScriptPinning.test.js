@@ -55,6 +55,7 @@ test('confirmed toolbar run targets the focused full document and runs once desp
     f.session.activate('source'); f.split.open('secondary'); f.split.onFocus('secondary');
     f.primary.setSelection(f.selection(2, 5, 2, 8));
     assert.equal(f.scripts.actions.requestPinnedRun('user.script.pinned'), true); f.render();
+    f.split.onFocus('primary');
     f.reply(completed(resultOf({ text: 'replacement' })));
     const first = f.scripts.actions.confirmPinnedRun();
     assert.equal(f.scripts.actions.confirmPinnedRun(), null);
@@ -62,6 +63,9 @@ test('confirmed toolbar run targets the focused full document and runs once desp
     assert.equal(f.requests.length, 1); assert.equal(f.requests[0].context.text, 'secondary body');
     assert.equal(f.scripts.snapshot.preview.inputSnapshot.role, 'secondary');
     assert.equal(f.session.getBuffer('secondary').getValue(), 'secondary body');
+    assert.equal(f.model.getValue(), 'first\n    foo\nlast');
+    await f.scripts.actions.applyPreview();
+    assert.equal(f.session.getBuffer('secondary').getValue(), 'replacement');
     assert.equal(f.model.getValue(), 'first\n    foo\nlast');
   } finally { f.dispose(); }
 });
@@ -108,6 +112,24 @@ test('numbered native command runs without confirmation and keeps the whole prim
     assert.equal(f.scripts.pinnedRun.open, false); assert.equal(f.requests.length, 1);
     assert.equal(f.requests[0].context.text, 'first\n    foo\nlast');
     await f.action('script-slot-1'); assert.equal(f.requests.length, 1);
+  } finally { f.dispose(); }
+});
+
+test('a numbered script targets group four and its preview applies with independent undo', async () => {
+  const f = await pinnedFixture();
+  try {
+    f.session.add({ id: 'four', name: 'four.txt', text: 'fourth body' });
+    f.session.activate('source'); f.split.open('four', 4); f.split.onFocus('quaternary');
+    f.reply(completed(resultOf({ text: 'fourth replacement' })));
+    await f.action('script-slot-9'); f.render();
+    assert.equal(f.requests[0].context.text, 'fourth body');
+    assert.equal(f.scripts.snapshot.preview.inputSnapshot.role, 'quaternary');
+    f.split.onFocus('primary');
+    await f.scripts.actions.applyPreview();
+    const model = f.session.getBuffer('four');
+    assert.equal(model.getValue(), 'fourth replacement');
+    assert.equal(f.model.getValue(), 'first\n    foo\nlast');
+    model.undo(); assert.equal(model.getValue(), 'fourth body');
   } finally { f.dispose(); }
 });
 

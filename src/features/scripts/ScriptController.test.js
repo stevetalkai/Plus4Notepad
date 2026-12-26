@@ -192,6 +192,8 @@ test('apply keeps same model and one undo restores body, EOL and original dirty 
   assert.equal(f.controller.getSnapshot().preview, null); assert.equal(f.controller.getSnapshot().report.valid, false);
   await model.undo(); assert.equal(model.getValue(), before); assert.equal(f.entry.metadata.eol, 'LF'); assert.equal(f.entry.metadata.dirty, false);
   assert.equal(model.canUndo(), false);
+  await model.redo(); assert.equal(model.getValue(), 'new\r\nline');
+  assert.equal(f.entry.metadata.eol, 'CRLF'); assert.equal(f.entry.metadata.dirty, true);
 });
 
 test('apply refuses inflight saves, reads, rename and external blockers without changing undo', async t => {

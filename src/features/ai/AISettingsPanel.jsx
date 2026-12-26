@@ -27,7 +27,7 @@ export function AISettingsPanel({ platform = desktop }) {
   }, [settings?.baseUrl, settings?.model]);
   if (!settings) return <div className="ai-settings-panel"><p className={error ? 'ai-settings-error' : 'settings-feature-note'}>{error || '…'}</p></div>;
 
-  const commitKey = async () => { if (key.trim()) { await saveKey(key); setKey(''); setTest(null); } };
+  const commitKey = async () => { if (key.trim() && await saveKey(key)) { setKey(''); setTest(null); } };
   const commitBaseURL = () => { if (baseURL !== settings.baseUrl) { save({ baseUrl: baseURL }); setTest(null); } };
   const commitModel = () => { if (model !== settings.model) { save({ model }); setTest(null); } };
   const chooseProvider = id => {
@@ -44,6 +44,7 @@ export function AISettingsPanel({ platform = desktop }) {
     finally { testing.current = false; }
   };
   const unknown = settings.provider === 'unknown';
+  const policy = settings.providerPolicy;
   const onEnter = commit => event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } };
 
   return <div className="ai-settings-panel">
@@ -70,8 +71,8 @@ export function AISettingsPanel({ platform = desktop }) {
         : <div className="ai-settings-links">
           <button type="button" className="ai-link-button" onClick={() => inMainlandChina() ? setGuide('deepseek')
             : openAILink(AI_LINKS.deepSeekKeys)}><Link2 size={13} />{t('app.ai_get_deepseek_key')}</button>
-          <button type="button" className="ai-link-button" onClick={() => openAILink(AI_LINKS.openAIKeys)}>
-            <Link2 size={13} />{t('app.settings.ai.get_key_link')}</button>
+          {policy?.showOpenAiKey && <button type="button" className="ai-link-button" onClick={() => openAILink(AI_LINKS.openAIKeys)}>
+            <Link2 size={13} />{t('app.settings.ai.get_key_link')}</button>}
         </div>}
       {settings.keyStorage === 'session' && <p className="ai-settings-warning">{t('app.ai_key_session_only')}</p>}
       <button type="button" className="ai-gift-button" onClick={() => setGuide('free')}><Gift size={14} />{t('app.settings.ai.free_api_button')}</button>
@@ -80,7 +81,7 @@ export function AISettingsPanel({ platform = desktop }) {
     <section className="ai-settings-section">
       <div className="ai-settings-label">{t('app.settings.ai.base_url')}</div>
       <div className="ai-settings-field">
-        <input type="text" className="ai-wide-input" value={baseURL} placeholder="https://api.openai.com/v1" spellCheck={false}
+        <input type="text" className="ai-wide-input" value={baseURL} placeholder={policy?.defaultBaseUrl} spellCheck={false}
           aria-label={t('app.settings.ai.base_url')} onChange={event => setBaseURL(event.target.value)}
           onBlur={commitBaseURL} onKeyDown={onEnter(commitBaseURL)} />
         <select value="" aria-label={t('app.settings.ai.base_url_known_providers_help')}
@@ -88,7 +89,7 @@ export function AISettingsPanel({ platform = desktop }) {
           <option value="" disabled>{t('app.settings.ai.base_url_known_providers_help')}</option>
           {settings.knownProviders.map(provider => <option key={provider.id} value={provider.id}>{providerName(provider.id)}</option>)}
         </select>
-        <button type="button" className="ai-text-button" onClick={() => { save({ baseUrl: 'https://api.openai.com/v1' }); setTest(null); }}>
+        <button type="button" className="ai-text-button" onClick={() => { save({ baseUrl: policy.defaultBaseUrl, model: policy.defaultModel }); setTest(null); }}>
           <RotateCcw size={13} />{t('app.settings.ai.base_url_reset')}</button>
       </div>
       <p className="ai-settings-hint">{t('app.settings.ai.base_url_hint')}</p>
@@ -120,7 +121,7 @@ export function AISettingsPanel({ platform = desktop }) {
 
     {error && <p className="ai-settings-error" role="alert">{error}</p>}
     <p className="ai-privacy-note"><ShieldCheck size={14} />{t('app.ai_privacy_note_system')}</p>
-    {guide === 'free' && <FreeAPIGuideDialog onClose={() => setGuide(null)} />}
+    {guide === 'free' && <FreeAPIGuideDialog knownProviders={settings.knownProviders} onClose={() => setGuide(null)} />}
     {guide === 'deepseek' && <DeepSeekGuideDialog onClose={() => setGuide(null)} />}
   </div>;
 }

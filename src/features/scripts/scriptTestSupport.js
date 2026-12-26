@@ -1,6 +1,7 @@
 // Real DocumentSession/Monaco models exercise document revisions and undo.
 import { DocumentSession } from '../documents/DocumentSession.js';
 import { SplitEditors } from '../split/SplitEditors.js';
+import { EDITOR_ROLES, roleDocumentId } from '../split/editorGroups.js';
 import { annotationModel } from '../annotations/annotationTestSupport.js';
 import { attachBufferFormatting } from '../editor/bufferFormatting.js';
 import { Selection } from '../../../node_modules/monaco-editor/esm/vs/editor/common/core/selection.js';
@@ -62,26 +63,25 @@ export function scriptFixture({ documents = [{ id: 'source', name: 'source.txt',
       get subscriptionCount() { return changes.size + disposals.size; },
     };
   };
-  const primary = makeEditor(), secondary = makeEditor();
-  split.primaryEditor.current = primary; split.secondaryEditor.current = secondary;
+  const editors = Object.fromEntries(EDITOR_ROLES.map(role => [role, makeEditor()]));
+  const { primary, secondary, tertiary, quaternary } = editors;
+  for (const role of EDITOR_ROLES) split[`${role}Editor`].current = editors[role];
   const installModels = () => {
-    primary.setModel(session.getBuffer(session.activeId)); secondary.setModel(session.getBuffer(split.secondaryId));
+    for (const role of EDITOR_ROLES) editors[role].setModel(session.getBuffer(roleDocumentId(split, role)));
   };
   installModels(); split.connect();
   const unsubscribeModels = session.subscribe(installModels);
   const unsubscribeSplit = split.subscribe(() => { installModels(); controller?.reconcile(); });
   const targetFor = input => {
     if (!input) return split.resolveTarget();
-    const secondaryRole = input.role === 'secondary';
-    const documentId = secondaryRole ? split.secondaryId : session.activeId;
-    const editor = secondaryRole ? secondary : primary;
-    return { documentId, editor, model: editor.getModel(), role: secondaryRole ? 'secondary' : 'primary' };
+    const { role } = input, editor = editors[role];
+    return { documentId: roleDocumentId(split, role), editor, model: editor?.getModel(), role };
   };
   controller = new ScriptController({ session, getTarget: targetFor, getBlocked: () => state.blocked, getRunBlocked, platform: native, onReport, diffClient,
     runtimeOptions: { setTimer(fn) { const id = ++timerId; timers.set(id, fn); return id; }, clearTimer: id => timers.delete(id) } });
   controller.connect();
   return {
-    session, split, primary, secondary, controller, state, native, timers, requests, readCalls, cancelCalls,
+    session, split, primary, secondary, tertiary, quaternary, controller, state, native, timers, requests, readCalls, cancelCalls,
     get model() { return session.getBuffer(documents[0].id); }, get entry() { return session.entries.get(documents[0].id); },
     primaryTarget: () => targetFor({ role: 'primary' }), secondaryTarget: () => targetFor({ role: 'secondary' }),
     selection: (...args) => new Selection(...args),

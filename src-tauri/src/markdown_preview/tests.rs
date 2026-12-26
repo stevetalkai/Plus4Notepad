@@ -139,10 +139,9 @@ fn markdown_preview_parent_percent_query_fragment_and_remote_classification() {
         assert_eq!(references::local_path(value, &f.root), None);
     }
     let url = reqwest::Url::from_file_path(f.root.join("a#b.svg")).unwrap();
-    assert_eq!(
-        references::local_path(url.as_str(), &f.root),
-        Some(f.root.join("a#b.svg"))
-    );
+    let decoded = references::local_path(url.as_str(), &f.root).unwrap();
+    assert_eq!(decoded.file_name(), Some(std::ffi::OsStr::new("a#b.svg")));
+    assert_eq!(decoded.parent().unwrap().canonicalize().unwrap(), f.root);
     #[cfg(unix)]
     {
         use std::{ffi::OsString, os::unix::ffi::OsStringExt};
@@ -276,6 +275,10 @@ fn markdown_preview_file_replacement_rejected_old_url_new_prepare_recaptures() {
     );
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn markdown_preview_parent_replacement_and_same_inode_read_race_are_rejected() {
     let f = Fixture::new();

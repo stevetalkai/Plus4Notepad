@@ -12,6 +12,48 @@ struct Fixture {
     original: Vec<u8>,
 }
 
+#[cfg(windows)]
+#[test]
+fn windows_source_handles_block_ancestor_replacement_and_detect_in_place_edits() {
+    let f = Fixture::new(b"original");
+    let node = f.node.clone();
+    let (held, before) = creation_paths::source(&f.scope.root, &node).unwrap();
+    let moved = f.scope.root_path.with_file_name("moved-workspace");
+    assert_eq!(
+        fs::rename(&f.scope.root_path, &moved)
+            .unwrap_err()
+            .raw_os_error(),
+        Some(32)
+    );
+    assert!(!moved.exists());
+    assert_eq!(fs::read(f.target()).unwrap(), b"original");
+    fs::write(f.target(), b"external").unwrap();
+    assert!(creation_paths::require_source(&f.scope.root, &node, &held, &before).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_replacement_uses_held_temporary_and_retains_read_access_after_commit() {
+    let f = Fixture::new(b"original");
+    let mut held_original = fs::File::open(f.target()).unwrap();
+    let mut stages = Vec::new();
+    let result = write_with_hook(
+        &f.scope,
+        &f.node,
+        &f.expected(),
+        b"replacement",
+        &AtomicBool::new(false),
+        |_, _| Ok(()),
+        |stage, _| stages.push(stage),
+    );
+    assert!(result.is_ok(), "{result:?}; completed stages: {stages:?}");
+    assert_eq!(fs::read(f.target()).unwrap(), b"replacement");
+    let mut original_bytes = Vec::new();
+    held_original.read_to_end(&mut original_bytes).unwrap();
+    assert_eq!(original_bytes, b"original");
+    assert_eq!(fs::read_dir(f.parent()).unwrap().count(), 1);
+}
+
 impl Fixture {
     fn new(original: &[u8]) -> Self {
         Self::named(Path::new("nested/document.txt"), original)

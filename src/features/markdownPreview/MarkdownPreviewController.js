@@ -24,7 +24,6 @@ export class MarkdownPreviewController {
       loadRenderer, resources, makeRequestId, frame, cancelFrame, setTimer, clearTimer });
     this.snapshot = { ...initial(), syncEnabled: readStoredMarkdownSyncEnabled(storage()) };
     this.listeners = new Set(); this.ticket = this.copyTicket = this.choiceTicket = 0; this.stages = new Set(); this.copyTimers = new Set();
-    this.themeEpoch = 0;
     this.sync = new MarkdownPreviewSync(this, { frame, cancelFrame, setTimer, clearTimer, ...syncOptions });
     this.contextActions = new MarkdownPreviewContextActions(this);
   }
@@ -37,6 +36,8 @@ export class MarkdownPreviewController {
   connect = () => {
     if (this.connected || this.disposed) return;
     this.connected = true; this.removeSession = this.session.subscribe(this.reconcile); this.removeSplit = this.split.subscribe(this.reconcile);
+    this.themeRoot = globalThis.document?.documentElement;
+    this.themeRoot?.addEventListener?.(PREVIEW_THEME_EVENT, this.themeChanged);
     this.reconcile();
   };
   context = () => {
@@ -101,26 +102,26 @@ export class MarkdownPreviewController {
   };
   attachPreview = node => {
     if (node === this.preview) return;
-    this.invalidate(); this.removeClipboard?.(); this.removeThemeListener?.();
+    this.invalidate(); this.removeClipboard?.();
     if (!node) { this.preview = null; this.sync.disconnect(); return; }
     this.preview = node;
-    const root = node.ownerDocument?.documentElement;
-    const repaint = () => {
-      this.themeEpoch++;
-      if (!this.validRendered()) return;
-      const current = this.preview;
-      void this.loadRenderer().then(renderer => renderer.renderMermaidDiagrams(current, {
-        palette: previewPaletteForRoot(root), repaint: true,
-      })).then(() => { if (this.preview === current && this.validRendered()) this.sync.refresh(); }).catch(() => {});
-    };
-    root?.addEventListener?.(PREVIEW_THEME_EVENT, repaint);
-    this.removeThemeListener = () => root?.removeEventListener?.(PREVIEW_THEME_EVENT, repaint);
     this.removeClipboard = installMarkdownPreviewClipboard(node, this.platform, this.failCopy);
     this.sync.bind(this.editor, node); this.schedule();
   };
   attachLayout = row => { this.row = row; this.sync.connection(); };
   release = assets => { if (assets) void Promise.resolve().then(() => this.resources.release(assets)).catch(() => {}); };
   releaseAssets = () => { const assets = this.assets; this.assets = null; this.release(assets); };
+  themeChanged = () => { void this.repaintDiagrams().catch(error => {
+    if (!this.disposed) this.publish({ error });
+  }); };
+  repaintDiagrams = async () => {
+    const preview = this.preview;
+    if (!preview || !this.snapshot.enabled || this.disposed) return;
+    const renderer = await this.loadRenderer();
+    if (this.preview !== preview || this.disposed) return;
+    await renderer.renderMermaidDiagrams(preview, { palette: previewPaletteForRoot(this.themeRoot), repaint: true });
+    if (this.preview === preview && !this.disposed && this.validRendered()) this.sync.refresh();
+  };
   refresh = async () => {
     const context = this.context(), preview = this.preview;
     if (!this.valid(context) || !preview) return;
@@ -141,7 +142,7 @@ export class MarkdownPreviewController {
       }
       if (!current()) return;
       const result = await renderer.processMarkdownPreview(text, { baseURL: assets?.baseURL ?? null,
-        imageURLs: assets?.imageURLs ?? {}, enableCodeCopyButtons: true });
+        imageURLs: assets?.imageURLs ?? {}, enableCodeCopyButtons: true, enableXiaohongshuRedmoji: true });
       if (!current()) return;
       stage = preview.ownerDocument.createElement('div'); stage.className = 'markdown-preview-rendered markdown-preview-staging';
       stage.style.width = `${Math.max(1, preview.clientWidth - 56)}px`; stage.innerHTML = result.html;
@@ -149,11 +150,12 @@ export class MarkdownPreviewController {
       // replacing a newer render. Only this node is moved after the final check.
       stage.setAttribute('aria-hidden', 'true'); stage.inert = true; preview.append(stage); this.stages.add(stage);
       this.localizeCodeButtons(stage);
-      let epoch;
+      let palette;
       do {
-        epoch = this.themeEpoch;
-        await renderer.renderMermaidDiagrams(stage, { palette: previewPaletteForRoot(preview.ownerDocument?.documentElement), repaint: true });
-      } while (current() && epoch !== this.themeEpoch);
+        palette = previewPaletteForRoot(this.themeRoot);
+        await renderer.renderMermaidDiagrams(stage, { palette, repaint: true });
+        if (!current()) return;
+      } while (palette !== previewPaletteForRoot(this.themeRoot));
       if (!current()) return;
       this.sync.clearAlignment(); this.sync.clearConnection();
       stage.classList.remove('markdown-preview-staging'); stage.style.width = ''; stage.removeAttribute('aria-hidden'); stage.inert = false;
@@ -271,7 +273,8 @@ export class MarkdownPreviewController {
   };
   dispose = () => {
     if (this.disposed) return;
-    this.invalidate(); this.copyTicket++; this.removeSession?.(); this.removeSplit?.(); this.removeThemeListener?.(); this.modelListener?.dispose(); this.editorListener?.dispose();
+    this.invalidate(); this.copyTicket++; this.removeSession?.(); this.removeSplit?.(); this.modelListener?.dispose(); this.editorListener?.dispose();
+    this.themeRoot?.removeEventListener?.(PREVIEW_THEME_EVENT, this.themeChanged);
     this.removeClipboard?.(); this.copyTimers.forEach(timer => this.clearTimer(timer)); this.copyTimers.clear();
     this.sync.disconnect(); this.releaseAssets(); this.disposed = true; this.listeners.clear();
   };

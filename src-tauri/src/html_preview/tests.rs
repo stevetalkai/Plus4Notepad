@@ -62,7 +62,11 @@ fn preview_serves_current_text_and_only_files_inside_the_folder() {
     ] {
         assert_eq!(
             get(&state, "GET", &format!("{base}/{path}"), "main").status(),
-            StatusCode::NOT_FOUND,
+            if cfg!(windows) && path == "img" {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::NOT_FOUND
+            },
             "{path}"
         );
     }

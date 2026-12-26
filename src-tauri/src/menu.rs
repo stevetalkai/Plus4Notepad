@@ -12,6 +12,12 @@ const LABEL_IDS: &[&str] = &[
     "file",
     "edit",
     "view",
+    "editor-layout",
+    "editor-layout-single",
+    "editor-layout-columns",
+    "editor-layout-rows",
+    "editor-layout-grid",
+    "editor-group-next",
     "help",
     "keyboard-shortcuts",
     "new",
@@ -70,12 +76,6 @@ const LABEL_IDS: &[&str] = &[
     "normal-mode",
     "zen-mode",
     "minimal-mode",
-    "editor-layout",
-    "layout-single",
-    "layout-columns",
-    "layout-rows",
-    "layout-grid",
-    "move-tab-next-group",
     "toolbar-compact",
     "file-info",
     "toggle-bookmark",
@@ -360,18 +360,37 @@ fn apply_labels(
             label("reveal-workspace-document", "在文件夹中定位当前文件"),
         )
         .build()?;
-    let editor_layout = SubmenuBuilder::new(app, label("editor-layout", "编辑器布局"))
-        .text("layout-single", label("layout-single", "一组"))
-        .text("layout-columns", label("layout-columns", "左右两栏"))
-        .text("layout-rows", label("layout-rows", "上下两栏"))
-        .text("layout-grid", label("layout-grid", "四格"))
+    // Keep layout shortcuts separate from the pinned scripts' Ctrl+Alt+1–9.
+    let layouts = SubmenuBuilder::new(app, label("editor-layout", "编辑器布局"))
+        .item(&item(
+            "editor-layout-single",
+            label("editor-layout-single", "一组"),
+            "CmdOrCtrl+Shift+F1",
+        )?)
+        .item(&item(
+            "editor-layout-columns",
+            label("editor-layout-columns", "左右两组"),
+            "CmdOrCtrl+Shift+F2",
+        )?)
+        .item(&item(
+            "editor-layout-rows",
+            label("editor-layout-rows", "上下两组"),
+            "CmdOrCtrl+Shift+F3",
+        )?)
+        .item(&item(
+            "editor-layout-grid",
+            label("editor-layout-grid", "四格"),
+            "CmdOrCtrl+Shift+F4",
+        )?)
+        .separator()
+        .item(&item(
+            "editor-group-next",
+            label("editor-group-next", "将标签移到下一组"),
+            "CmdOrCtrl+Shift+F6",
+        )?)
         .build()?;
     let view = SubmenuBuilder::new(app, label("view", "显示"))
-        .item(&editor_layout)
-        .text(
-            "move-tab-next-group",
-            label("move-tab-next-group", "把标签页移到下一组"),
-        )
+        .item(&layouts)
         .text("toolbar-compact", label("toolbar-compact", "精简工具栏"))
         .separator()
         .item(&item(

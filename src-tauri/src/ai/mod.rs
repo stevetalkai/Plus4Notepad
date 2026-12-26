@@ -6,6 +6,7 @@ mod client;
 pub mod commands;
 mod errors;
 mod protocol;
+pub(crate) mod provider_policy;
 pub(crate) mod settings;
 #[cfg(test)]
 mod tests;

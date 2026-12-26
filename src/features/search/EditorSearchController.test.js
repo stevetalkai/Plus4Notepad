@@ -48,13 +48,13 @@ test('real session content publications preserve the engine through all 1003 rep
   assert.equal(f.model.getValue(), 'X\n'.repeat(1003));
 });
 
-test('2003 actual matches retain a 2000-row snapshot and source state without moving the caret', (t) => {
-  const text = Array.from({ length: 2003 }, (_, index) => `line${index}: a`).join('\n');
+test('20003 actual matches retain a 20000-row snapshot and source state without moving the caret', (t) => {
+  const text = Array.from({ length: 20003 }, (_, index) => `line${index}: a`).join('\n');
   const f = setup(t, { documents: [source(text, { pinned: true })] }); f.open();
   const selection = f.primary.getSelection(), revision = f.entry.metadata.revision;
   f.controller.findAll();
-  assert.equal(f.controller.snapshot.results.totalMatches, 2003);
-  assert.equal(f.controller.snapshot.results.matches.length, 2000);
+  assert.equal(f.controller.snapshot.results.totalMatches, 20003);
+  assert.equal(f.controller.snapshot.results.matches.length, 20000);
   assert.equal(f.controller.snapshot.results.isTruncated, true);
   assert.equal(f.controller.snapshot.open, false);
   assert.deepEqual(f.primary.getSelection(), selection);

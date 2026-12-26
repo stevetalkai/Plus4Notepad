@@ -11,8 +11,9 @@ import * as icons from 'lucide-react';
 // tree, so the handlers can be invoked the way the menu receives real events.
 const source = await readFile(new URL('./WorkspaceNodeMenu.jsx', import.meta.url), 'utf8');
 const compiled = await transform(source, { loader: 'jsx', format: 'cjs', jsx: 'automatic' });
+const EditorGroupItems = () => null;
 const modules = { react: { ...React, useRef: current => ({ current }), useState: value => [value, () => {}], useLayoutEffect() {} },
-  '../split/EditorGroupPicker.jsx': { EditorGroupPicker: () => null },
+  '../split/EditorGroupItems.jsx': { EditorGroupItems },
   'react/jsx-runtime': jsx, 'lucide-react': icons, '../../i18n/zh-Hans.js': { t: key => key } };
 const module = { exports: {} };
 new vm.Script(compiled.code).runInNewContext({ module, exports: module.exports,
@@ -74,4 +75,15 @@ test('file menu items reach their workspace actions', () => {
     assert.deepEqual(file.calls.at(-1), [id, null, { nodeId: 'node-1' }]);
   }
   assert.equal(file.item('app.collapse_all'), undefined);
+});
+
+test('only file menus expose group opening and preserve the chosen group and native node id', () => {
+  const file = menu(false);
+  const picker = elements(file.root).find(node => node.type === EditorGroupItems);
+  assert.ok(picker);
+  for (const group of [1, 2, 3, 4]) {
+    picker.props.onSelect(group);
+    assert.deepEqual(file.calls.at(-1), ['workspace-group-file', null, { nodeId: 'node-1', group }]);
+  }
+  assert.equal(elements(menu(true).root).some(node => node.type === EditorGroupItems), false);
 });

@@ -22,8 +22,10 @@ pub(super) fn source(parent: &Dir, node: &Node) -> Result<(File, Metadata), File
     #[cfg(unix)]
     {
         use cap_std::fs::OpenOptionsExt;
+        // O_PATH already avoids opening the contents (including a swapped-in
+        // FIFO). Linux openat2 rejects O_NONBLOCK together with O_PATH.
         #[cfg(target_os = "linux")]
-        options.custom_flags(libc::O_PATH | libc::O_NONBLOCK);
+        options.custom_flags(libc::O_PATH);
         #[cfg(target_os = "macos")]
         options.custom_flags(libc::O_EVTONLY | libc::O_NONBLOCK);
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]

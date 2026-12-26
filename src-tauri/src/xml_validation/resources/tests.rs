@@ -42,7 +42,10 @@ fn selected_rule_uses_its_own_uri_but_does_not_authorize_siblings_or_network() {
     assert_eq!(access.rule_uri(), Some(uri(&rule)));
     let document_uri = access.document_uri();
     let document_path = Url::parse(&document_uri).unwrap().to_file_path().unwrap();
-    assert_eq!(document_path.parent(), Some(path.as_path()));
+    assert_eq!(
+        document_path.parent().unwrap().canonicalize().unwrap(),
+        path
+    );
     assert_ne!(document_uri, uri(&path.join("document.xml")));
     assert_eq!(access.document_uri(), document_uri);
     let another = ResourceAccess::prepare(Some(grant_file(&rule).unwrap()), None, vec![]).unwrap();
@@ -132,6 +135,10 @@ fn file_and_parent_identity_changes_between_grant_and_prepare_are_rejected() {
     );
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn streamed_reads_reject_named_file_and_parent_replacement_and_content_change() {
     let (_temp, path) = root();

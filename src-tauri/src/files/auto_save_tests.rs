@@ -43,6 +43,7 @@ impl Fixture {
             text: text.into(),
             encoding: record.encoding.clone(),
             version: record.version.clone(),
+            recovery: None,
         }
     }
 

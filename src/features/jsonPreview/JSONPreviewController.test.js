@@ -13,12 +13,14 @@ function fixture(t, restoring = false) {
   return { session, controller, split, add };
 }
 
-test('preview preference is global: JSON tab switches retain a user close; context preview activates and opens the requested tab', t => {
+test('a manual close affects one JSON tab, and context preview activates and reopens that tab', t => {
   const { session, controller, add } = fixture(t);
   add('first'); add('second', 'second.jsonc'); controller.connect();
   assert.equal(controller.getSnapshot().enabled, true);
   controller.close(); session.activate('first');
-  assert.equal(controller.getSnapshot().enabled, false);
+  assert.equal(controller.getSnapshot().enabled, true);
+  session.activate('second'); assert.equal(controller.getSnapshot().enabled, false);
+  session.activate('first');
   assert.equal(controller.toggle('second'), true);
   assert.equal(session.activeId, 'second');
   assert.equal(controller.getSnapshot().enabled, true);
@@ -50,7 +52,7 @@ test('restored JSON can open automatically; a large or missing primary never bor
   session.restoring = false; session.publish(); assert.equal(controller.getSnapshot().enabled, true);
   const model = session.getBuffer('json'); model.performanceLarge = true; session.publish();
   assert.equal(controller.getSnapshot().available, false); assert.equal(controller.getSnapshot().enabled, false);
-  model.performanceLarge = false; session.publish(); assert.equal(controller.getSnapshot().enabled, false);
+  model.performanceLarge = false; session.publish(); assert.equal(controller.getSnapshot().enabled, true);
   split.connect(); split.open('json'); add('plain', 'plain.txt');
   assert.equal(controller.getSnapshot().available, false); assert.equal(controller.toggle(), false);
   assert.equal(session.activeId, 'plain'); assert.equal(split.secondaryId, 'json');

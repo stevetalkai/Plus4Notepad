@@ -1,6 +1,7 @@
 use super::{FileError, MAX_FILE_BYTES, MAX_OPEN_DOCUMENTS};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     fs,
     io::{Read, Write},
     path::PathBuf,
@@ -92,6 +93,9 @@ pub struct SessionStore {
     pub loaded: Option<StoredSession>,
     pub warning: Option<String>,
     pub restored: bool,
+    pub(crate) live: Option<super::session_commands::SessionRequest>,
+    pub(crate) epoch: String,
+    pub(crate) file_drafts: super::live_drafts::LiveFileDrafts,
     writable: bool,
 }
 
@@ -104,6 +108,9 @@ impl SessionStore {
             loaded: None,
             warning: None,
             restored: false,
+            live: None,
+            epoch: uuid::Uuid::new_v4().to_string(),
+            file_drafts: super::live_drafts::LiveFileDrafts::default(),
             writable: true,
         };
         let result = (|| -> Result<Option<StoredSession>, FileError> {
@@ -164,4 +171,42 @@ impl SessionStore {
         self.warning = None;
         Ok(())
     }
+}
+
+// Window layouts belong in the manifest. Diff snapshots may contain clipboard
+// text or private comparison files and are only needed for a renderer reload.
+pub(super) fn persistent_view(view: Option<&serde_json::Value>) -> Option<serde_json::Value> {
+    let mut view = view?.as_object()?.clone();
+    for key in ["comparison", "comparisonMode", "comparisonView"] {
+        view.remove(key);
+    }
+    Some(serde_json::Value::Object(view))
+}
+
+pub(super) fn remap_view(
+    mut view: serde_json::Value,
+    mapping: &HashMap<String, String>,
+) -> serde_json::Value {
+    let remap = |id: &mut serde_json::Value| {
+        *id = serde_json::json!(id.as_str().and_then(|id| mapping.get(id)));
+    };
+    if let Some(groups) = view
+        .get_mut("groups")
+        .and_then(|value| value.as_object_mut())
+    {
+        groups.values_mut().for_each(remap);
+    }
+    // Earlier manifests stored comparison views. Remap their tab references
+    // too so a file can only be targeted if it was restored.
+    if let Some(comparison) = view
+        .get_mut("comparison")
+        .and_then(|value| value.as_object_mut())
+    {
+        for key in ["originalId", "modifiedId", "sourceDocumentId"] {
+            if let Some(id) = comparison.get_mut(key) {
+                remap(id);
+            }
+        }
+    }
+    view
 }

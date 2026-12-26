@@ -1,47 +1,111 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setup } from '../documents/documentTestSupport.js';
-import { pastePlainTextImage } from './plainTextImagePaste.js';
+import { DocumentSession } from '../documents/DocumentSession.js';
+import { SplitEditors } from '../split/SplitEditors.js';
+import { EDITOR_ROLES } from '../split/editorGroups.js';
+import { annotationModel } from '../annotations/annotationTestSupport.js';
+import { MarkdownImageController } from './MarkdownImageController.js';
 
-function fixture({ text = '', choice = 'ok', saved = true } = {}) {
-  const calls = { probes: 0, saves: [], inserts: [], notices: [] };
-  const f = setup({ readClipboardText: async () => ({ text }),
-    readMarkdownClipboardImage: async () => { calls.probes++; return { kind: 'unsaved' }; },
-    saveDocument: async request => { calls.saves.push(request); return saved ? { ...request, path: '/created.md', name: 'created.md' } : null; } });
-  const editor = { getModel: () => f.buffer };
-  f.buffer.getVersionId = f.buffer.getAlternativeVersionId; f.buffer.requestedLanguage = 'plaintext';
-  const args = { session: f.session, target: { documentId: f.id, model: f.buffer, editor }, show: async () => choice,
-    notify: (...args) => calls.notices.push(args), setLanguage: async language => { f.buffer.preferredLanguage = language; },
-    insertImage: async target => calls.inserts.push(target) };
-  return { ...f, calls, args };
+const view = { kind: 'edit', sessionId: 'image-session' };
+const range = { startLineNumber: 1, startColumn: 5, endLineNumber: 1, endColumn: 5 };
+
+function fixture(t, { group = 1, path = null, text = '', answer = 'ok', save = true, language = 'plaintext' } = {}) {
+  const saves = [], reads = [], dialogs = [], notices = [], previews = [];
+  const platform = {
+    releaseDocument: async () => {}, listRecentDocuments: async () => ({ documents: [] }),
+    readClipboardText: async () => ({ text }),
+    readMarkdownClipboardImage: async request => { reads.push(request); return request.saved ? view : { kind: 'unsaved' }; },
+    saveDocument: async request => {
+      saves.push(request);
+      return save ? { path: '/own/converted.md', name: 'converted.md', encoding: 'utf-8', version: 'saved' } : null;
+    },
+    saveMarkdownImageEdit: async request => ({ kind: 'inserted', markdown: '![pasted](converted.assets/image.png)',
+      count: 1, assetDirectoryName: 'converted.assets', request }),
+    cancelMarkdownImageEdit: async () => {},
+  };
+  const session = new DocumentSession({ createBuffer: file => annotationModel(file.text, file.id), platform });
+  session.add({ id: 'main', name: 'main.txt', path: '/own/main.txt', text: 'MAIN' });
+  session.add({ id: 'source', name: 'draft.txt', path, text: 'body' });
+  session.getBuffer('main').requestedLanguage = 'plaintext'; session.getBuffer('source').requestedLanguage = language;
+  session.activate(group === 1 ? 'source' : 'main');
+  const split = new SplitEditors(session); split.connect();
+  if (group > 1) split.open('source', group);
+  const role = EDITOR_ROLES[group - 1];
+  const editor = { model: session.getBuffer('source'), getModel() { return this.model; }, setModel(model) { this.model = model; },
+    getSelection: () => range, getSelections: () => [range], pushUndoStop() { this.model.pushStackElement(); },
+    executeEdits(_source, edits) { this.model.pushEditOperations([], edits, () => null); return true; }, focus() {} };
+  split.onReady(role, editor); split.onFocus(role);
+  const controller = new MarkdownImageController({ session, split, platform, translate: key => key,
+    show: async request => { dialogs.push(request); return answer; },
+    setMarkdownLanguage: target => { target.model.preferredLanguage = 'markdown'; target.model.requestedLanguage = 'markdown'; },
+    onConverted: target => { if (split.layout === 'single') previews.push(target.documentId); },
+    notify: key => notices.push(key) });
+  t.after(() => { controller.dispose(); split.dispose(); session.dispose(); });
+  return { controller, session, split, editor, saves, reads, dialogs, notices, previews, platform, model: session.getBuffer('source') };
 }
-test('image-only paste converts and saves the captured untitled document before opening image insertion', async () => {
-  const f = fixture(); const primary = f.session.newDocument();
-  await pastePlainTextImage(f.args);
-  assert.equal(f.calls.saves[0].id, f.id); assert.match(f.calls.saves[0].name, /\.md$/);
-  assert.equal(f.calls.inserts.length, 1); assert.equal(f.calls.inserts[0].editor.getModel(), f.buffer);
-  assert.equal(f.session.activeId, primary); assert.equal(f.session.entries.get(primary).metadata.path, null);
-  f.session.dispose();
+
+for (const group of [1, 2, 3, 4]) {
+  test(`group ${group} converts, saves and inserts into the same source while preserving the primary document`, async t => {
+    const f = fixture(t, { group });
+    assert.equal(await f.controller.pasteImage({ editor: f.editor }), true);
+    assert.equal(f.dialogs[0].title, 'app.paste_image_convert_markdown_title');
+    assert.deepEqual(f.saves.map(({ id, text, name, saveAs }) => ({ id, text, name, saveAs })),
+      [{ id: 'source', text: 'body', name: 'draft.md', saveAs: true }]);
+    assert.deepEqual(f.reads, [{ documentId: 'source', saved: false }, { documentId: 'source', saved: true }]);
+    assert.equal(f.model.requestedLanguage, 'markdown');
+    assert.equal(f.controller.getSnapshot().edit.target.documentId, 'source');
+    assert.deepEqual(f.previews, group === 1 ? ['source'] : []);
+    await f.controller.save({ quarterTurns: 0, crop: null });
+    assert.equal(f.model.getValue(), 'body![pasted](converted.assets/image.png)');
+    await f.model.undo(); assert.equal(f.model.getValue(), 'body');
+    assert.equal(f.session.getBuffer('main').getValue(), 'MAIN');
+    assert.equal(f.session.activeId, group === 1 ? 'source' : 'main');
+  });
+}
+
+for (const scenario of ['decline', 'cancel-save', 'saved-txt', 'mixed-text']) {
+  test(`${scenario} keeps the plain document and does not open the image editor`, async t => {
+    const f = fixture(t, { group: 4, answer: scenario === 'decline' ? 'cancel' : 'ok',
+      save: scenario !== 'cancel-save', path: scenario === 'saved-txt' ? '/own/source.txt' : null,
+      text: scenario === 'mixed-text' ? 'copied from Excel' : '' });
+    assert.equal(await f.controller.pasteImage({ editor: f.editor }), scenario !== 'mixed-text');
+    assert.equal(f.model.requestedLanguage, 'plaintext'); assert.equal(f.model.getValue(), 'body');
+    assert.equal(f.controller.getSnapshot().edit, null); assert.deepEqual(f.previews, []);
+    assert.equal(f.saves.length, scenario === 'cancel-save' ? 1 : 0);
+    assert.equal(f.dialogs.length, ['saved-txt', 'mixed-text'].includes(scenario) ? 0 : 1);
+    assert.equal(f.session.entries.get('source').metadata.path, scenario === 'saved-txt' ? '/own/source.txt' : null);
+  });
+}
+
+test('a focused saved Markdown group opens its own image session without touching or saving the primary', async t => {
+  const f = fixture(t, { group: 4, path: '/own/notes.md', language: 'markdown' });
+  await f.controller.pasteImage({ editor: f.editor });
+  assert.deepEqual(f.reads, [{ documentId: 'source', saved: true }]);
+  assert.equal(f.controller.getSnapshot().edit.target.role, 'quaternary');
+  assert.equal(f.saves.length, 0); assert.equal(f.dialogs.length, 0);
 });
-test('a mixed text/image clipboard continues as text and never asks to convert or save', async () => {
-  const f = fixture({ text: 'table\tvalue' });
-  assert.equal(await pastePlainTextImage(f.args), false); assert.equal(f.calls.probes, 0); assert.equal(f.calls.saves.length, 0);
-  f.session.dispose();
+
+test('moving focus during the conversion prompt keeps the captured source, and editing it cancels conversion', async t => {
+  const f = fixture(t, { group: 4 });
+  f.controller.show = async () => { f.split.focusedRole = 'primary'; return 'ok'; };
+  await f.controller.pasteImage({ editor: f.editor });
+  assert.equal(f.saves[0].id, 'source');
+  assert.equal(f.controller.getSnapshot().edit.target.documentId, 'source');
+  f.controller.cancelEdit();
+  const changed = fixture(t, { group: 4 });
+  changed.controller.show = async () => { changed.model.setValue('typed meanwhile'); return 'ok'; };
+  await changed.controller.pasteImage({ editor: changed.editor });
+  assert.equal(changed.saves.length, 0); assert.equal(changed.model.getValue(), 'typed meanwhile');
+  assert.equal(changed.model.requestedLanguage, 'plaintext');
 });
-test('declining conversion or cancelling Save As preserves the unsaved document and does not insert an image', async () => {
-  for (const options of [{ choice: 'cancel' }, { saved: false }]) {
-    const f = fixture(options); f.buffer.setValue('原有正文');
-    await pastePlainTextImage(f.args);
-    assert.equal(f.buffer.getValue(), '原有正文'); assert.equal(f.session.entries.get(f.id).metadata.path, null);
-    assert.equal(f.buffer.preferredLanguage ?? null, null); assert.equal(f.calls.inserts.length, 0);
-    f.session.dispose();
-  }
-});
-test('an already saved text file is not converted and late confirmation cannot modify newly typed text', async () => {
-  const f = fixture(); f.session.entries.get(f.id).metadata.path = '/existing.txt';
-  await pastePlainTextImage(f.args); assert.equal(f.calls.saves.length, 0); assert.equal(f.calls.inserts.length, 0);
-  f.session.entries.get(f.id).metadata.path = null;
-  f.args.show = async () => { f.buffer.setValue('later input'); return 'ok'; };
-  await pastePlainTextImage(f.args); assert.equal(f.calls.saves.length, 0); assert.equal(f.buffer.getValue(), 'later input');
-  f.session.dispose();
+
+test('a detached or disposed image controller never starts conversion or save', async t => {
+  const f = fixture(t, { group: 4 });
+  f.editor.setModel(null);
+  assert.equal(await f.controller.pasteImage({ editor: f.editor }), false);
+  assert.equal(f.reads.length, 0);
+  f.editor.setModel(f.model);
+  f.controller.show = async () => { f.controller.dispose(); return 'ok'; };
+  assert.equal(await f.controller.pasteImage({ editor: f.editor }), true);
+  assert.equal(f.saves.length, 0);
 });

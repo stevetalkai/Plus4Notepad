@@ -1,25 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Plus, Pin, Columns2 } from 'lucide-react';
+import { X, Plus, Pin, Grid2X2 } from 'lucide-react';
 import { t } from '../i18n/zh-Hans.js';
 import { DocumentIcon } from './DocumentIcon.jsx';
 import { TabContextMenu } from './TabContextMenu.jsx';
 import { useTabDrag } from '../features/documents/useTabDrag.js';
 import '../styles/tabDrag.css';
 import { PackIcon } from '../features/icons/PackIcon.jsx';
-import { EditorLayoutMenu } from '../features/split/EditorLayoutMenu.jsx';
-import { EditorGroupPicker } from '../features/split/EditorGroupPicker.jsx';
 
-export function TabBar({ documents, activeId, onActivate, onClose, onNew, onMove, onAction, canReopen, busy, layout = 'single', canPreview = () => false, previewActiveId = null, extraMenuItems = () => [] }) {
+export function TabBar({ documents, activeId, onActivate, onClose, onNew, onMove, onAction, canReopen, busy, canPreview = () => false, previewActiveId = null, extraMenuItems = () => [] }) {
   const scroll = useRef(null);
   const [context, setContext] = useState(null);
-  const [picker, setPicker] = useState(null);
-  useEffect(() => {
-    if (!picker) return;
-    const dismiss = event => { if (!event.target.closest?.('.tab-group-picker')) setPicker(null); };
-    const escape = event => { if (event.key === 'Escape') setPicker(null); };
-    document.addEventListener('pointerdown', dismiss); document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); };
-  }, [picker]);
   const drag = useTabDrag(scroll, documents, onMove, busy);
   const contextDocument = documents.find((item) => item.id === context?.id);
   useEffect(() => { if (busy) { setContext(null); drag.stop(); } }, [busy]);
@@ -27,11 +17,11 @@ export function TabBar({ documents, activeId, onActivate, onClose, onNew, onMove
     const active = [...scroll.current.querySelectorAll('[data-document-id]')].find((element) => element.dataset.documentId === activeId);
     active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeId]);
-  const menu = (event, document) => {
+  const menu = (event, document, groupsOnly = false) => {
     event.preventDefault();
     if (busy) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    setContext({ id: document.id, x: event.clientX || rect.left, y: event.clientY || rect.bottom });
+    setContext({ id: document.id, x: event.clientX || rect.left, y: event.clientY || rect.bottom, groupsOnly });
   };
   return <div className="tab-bar">
     <div className={`tab-scroll${drag.dragging ? ' is-tab-dragging' : ''}`} role="tablist" aria-label={t('app.document_tabs')} ref={scroll}
@@ -51,23 +41,17 @@ export function TabBar({ documents, activeId, onActivate, onClose, onNew, onMove
             {document.pinned && <PackIcon iconKey="pin" Fallback={Pin} size={10} className="tab-pin" aria-label={t('app.pinned_tab')} />}
           </button>
           {!document.pinned && <button className="tab-split" disabled={busy || document.readOnlyInEditor}
-            onPointerDown={(event) => event.stopPropagation()} onClick={event => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              setPicker({ id: document.id, left: Math.max(8, Math.min(rect.left, innerWidth - 180)), top: rect.bottom });
-            }}
-            title={t('app.split_open')} aria-label={`${t('app.split_open')} ${document.name}`}><Columns2 size={12} /></button>}
+            onPointerDown={(event) => event.stopPropagation()} onClick={event => menu(event, document, true)}
+            title={t('app.open_in_editor_group')} aria-label={`${t('app.open_in_editor_group')} ${document.name}`}><Grid2X2 size={12} /></button>}
           <button className="tab-close" disabled={busy || document.saving || document.pinned} onClick={() => onClose(document.id)}
             aria-label={`${t('app.close_tab')} ${document.name}`}><X size={12} /></button>
         </div>;
       })}
       {drag.insertionX !== null && <div className="tab-drag-indicator" style={{ left: drag.insertionX }} aria-hidden="true" />}
     </div>
-    <EditorLayoutMenu layout={layout} onAction={onAction} busy={busy} />
     <button className="tab-new" onClick={onNew} disabled={busy} title={t('app.new_tab')} aria-label={t('app.new_tab')}><Plus size={14} /></button>
-    {picker && !busy && <div className="tab-group-picker" style={{ left: picker.left, top: picker.top }}><EditorGroupPicker
-      onSelect={group => { setPicker(null); onAction('open-in-group', picker.id, { group }); }} /></div>}
     {context && contextDocument && <TabContextMenu key={context.id} target={context} document={contextDocument}
       documents={documents} canReopen={canReopen} onAction={onAction} onDismiss={() => setContext(null)}
-      canPreview={canPreview(context.id)} previewActive={context.id === previewActiveId} extraItems={extraMenuItems(context.id)} />}
+      groupsOnly={context.groupsOnly} canPreview={canPreview(context.id)} previewActive={context.id === previewActiveId} extraItems={extraMenuItems(context.id)} />}
   </div>;
 }

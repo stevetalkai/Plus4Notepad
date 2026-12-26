@@ -19,6 +19,7 @@ use tauri::{AppHandle, Manager};
 fn decorate_page(app: &AppHandle, html: String, default: fn(String) -> String) -> String {
     let decorate = app
         .try_state::<api::ExportPageDecorator>()
-        .map_or(default, |configured| configured.inner().0);
+        .filter(|configured| (configured.enabled)(app))
+        .map_or(default, |configured| configured.decorate);
     decorate(html)
 }

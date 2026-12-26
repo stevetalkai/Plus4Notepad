@@ -14,8 +14,11 @@ export function useScriptWindowHost({ platform, enabled, scripts, appearance, lo
   const state = useSyncExternalStore(host.subscribe, host.getSnapshot);
   useLayoutEffect(() => lease.retain(), [lease]);
   useLayoutEffect(() => {
-    if (enabled && scripts.panel.open && !state.active && !state.opening && !state.error) void host.open();
-  }, [enabled, scripts.panel.open, state.active, state.opening, state.error, host]);
+    const current = host.getSnapshot();
+    if (enabled && scripts.panel.open && !current.active && !current.opening && !current.error) void host.open();
+    // Only a new panel-open request may create a window. Native close state
+    // must not reopen it while React is still committing hidePanel().
+  }, [enabled, scripts.panel.open, host]);
   useLayoutEffect(() => { if (enabled && state.active) void host.sendFrame(); },
     [enabled, state.active, host, scripts.library, scripts.packages, scripts.share, scripts.saveCopy,
       scripts.demo.snapshot, scripts.panel.busy, scripts.panel.phase, scripts.panel.error, scripts.panel.notice,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../../i18n/zh-Hans.js';
 import { parseRulers } from '../layout/appearancePreferences.js';
 import { SnapshotSettings } from '../history/SnapshotSettings.jsx';
+import { PreviewSettings } from '../preview/PreviewSettings.jsx';
 import { FullwidthSettings } from './FullwidthSettings.jsx';
 
 function Row({ label, children }) {
@@ -52,6 +53,7 @@ export function EditorSettingsPanel({ appearance, update, platform }) {
       </option>)}
     </select></Row>
     <SnapshotSettings platform={platform} />
+    <PreviewSettings />
     <h3>{t('app.editor_other')}</h3>
     <Row label="app.show_rulers"><input type="checkbox" checked={appearance.showRulers} onChange={(event) => update({ showRulers: event.target.checked })} />
       <input type="text" className="rulers-input" value={rulersText} aria-label={t('app.rulers_columns')} disabled={!appearance.showRulers}

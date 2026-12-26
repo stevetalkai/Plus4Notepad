@@ -174,6 +174,10 @@ fn replaced_parent_with_identical_child_bytes_cannot_reuse_the_plan() {
     );
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn replacing_selected_root_during_validation_does_not_touch_either_tree() {
     let fixture = Fixture::new();

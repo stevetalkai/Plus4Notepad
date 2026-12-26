@@ -1,0 +1,33 @@
+.csv-preview-table tr[data-editable="true"] td,
+.csv-preview-table tr[data-editable="true"] .csv-header-cell-label {
+  cursor: text;
+}
+
+.csv-cell-editor {
+  min-width: 8ch;
+  flex: 1 1 auto;
+}
+
+.csv-cell-editor textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 8ch;
+  margin: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 2px;
+  outline: 2px solid var(--csv-accent);
+  background: var(--csv-bg);
+  color: var(--csv-fg);
+  font: inherit;
+  line-height: 1.35;
+  resize: none;
+}
+
+.csv-cell-conflict {
+  display: block;
+  margin-top: 4px;
+  white-space: normal;
+  color: var(--csv-error-fg);
+}

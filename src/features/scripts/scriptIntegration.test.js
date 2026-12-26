@@ -10,12 +10,28 @@ test('script targets preserve the captured pane even when text focus changes or 
   let secondaryId = 'b';
   const split = { primaryEditor: { current: primary }, secondaryEditor: { current: secondary },
     controller: { getSnapshot: () => ({ secondaryId, focusedRole: 'secondary' }) } };
-  assert.deepEqual(scriptEditorTarget(session, split), { documentId: 'a', model: a, editor: primary, role: 'primary' });
+  assert.deepEqual(scriptEditorTarget(session, split), { documentId: 'b', model: b, editor: secondary, role: 'secondary' });
+  assert.deepEqual(scriptEditorTarget(session, split, 'primary'), { documentId: 'a', model: a, editor: primary, role: 'primary' });
   assert.deepEqual(scriptEditorTarget(session, split, 'secondary'), { documentId: 'b', model: b, editor: secondary, role: 'secondary' });
   secondaryId = 'a';
   assert.equal(scriptEditorTarget(session, split, 'secondary').editor, secondary);
   session.activeId = 'b';
-  assert.equal(scriptEditorTarget(session, split).model, b);
+  assert.equal(scriptEditorTarget(session, split, 'primary').model, b);
+});
+
+test('script targets use groups three and four and retain the captured role after focus moves', () => {
+  const session = { activeId: 'a', entries: new Map(['a', 'b', 'c', 'd'].map(id => [id, { buffer: { id } }])) };
+  const state = { secondaryId: 'b', tertiaryId: 'c', quaternaryId: 'd', focusedRole: 'quaternary' };
+  const split = { controller: { getSnapshot: () => state } };
+  for (const role of ['primary', 'secondary', 'tertiary', 'quaternary']) split[`${role}Editor`] = { current: { role } };
+  const captured = scriptEditorTarget(session, split);
+  assert.equal(captured.documentId, 'd'); assert.equal(captured.role, 'quaternary');
+  state.focusedRole = 'tertiary';
+  assert.equal(scriptEditorTarget(session, split).documentId, 'c');
+  assert.deepEqual(scriptEditorTarget(session, split, captured.role), captured);
+  state.quaternaryId = null;
+  assert.equal(scriptEditorTarget(session, split, captured.role).model, null);
+  assert.equal(scriptEditorTarget(session, split, 'removed'), null);
 });
 
 test('native code editing and find commands go to the focused code host without a body target', async () => {

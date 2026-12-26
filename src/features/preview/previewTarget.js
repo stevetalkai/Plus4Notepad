@@ -1,16 +1,19 @@
+import { isSQLEntry } from '../sqlPreview/sqlPreviewSettings.js';
 import { structuredPreviewKind } from '../structuredPreview/previewTarget.js';
 import { isMarkdownPreviewEntry } from '../markdownPreview/markdownPreviewTarget.js';
 import { isHTMLPreviewEntry } from '../htmlPreview/htmlPreviewTarget.js';
 import { isImagePreviewEntry } from '../imagePreview/imagePreviewTarget.js';
 
 export function documentPreviewKind(entry) {
-  // The original catalog checks image extensions first.
-  if (isImagePreviewEntry(entry)) return 'image';
-  if (entry?.buffer?.performanceLarge || entry?.metadata?.streamed) return null;
+  if (entry?.metadata?.unloaded) return null;
+  if (isImagePreviewEntry(entry) && !entry.metadata.streamed) return 'image';
+  if (isSQLEntry(entry) || (entry?.buffer && !entry.buffer.isDisposed?.() && /\.sql$/iu.test(entry.metadata?.name))) return 'sql';
+  if (entry?.metadata?.streamed) return null;
+  if (/\.[ct]sv$/iu.test(entry?.metadata?.name) && entry?.buffer && !entry.buffer.isDisposed?.()) return 'csv';
+  if (entry?.buffer?.performanceLarge) return null;
   return structuredPreviewKind(entry) ?? (isMarkdownPreviewEntry(entry) ? 'markdown' : isHTMLPreviewEntry(entry) ? 'html' : null);
 }
 
-// The window's preview preference is shared; format-specific limits stay separate.
 export function primaryPreviewEntry(session, id = session.activeId) {
   if (session.disposed || session.restoring) return null;
   const entry = session.entries.get(id);

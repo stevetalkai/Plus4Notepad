@@ -8,7 +8,8 @@ import { contributions } from '../../extensions.js';
 import { AI_OPERATION_PREFIX } from './aiActions.js';
 import { AI_OPERATIONS, aiOperationTitleKey } from './aiOperations.js';
 
-export function buildAIPaletteCommands(session, translate = t, documentId = session.activeId) {
+export function buildAIPaletteCommands(session, translate = t, target = { documentId: session.activeId }) {
+  const documentId = target?.documentId;
   const entry = session.entries.get(documentId);
   const model = entry?.buffer;
   const hasText = model && !model.isDisposed?.() && (model.getValueLength?.() ?? model.getValue?.().length ?? 0) > 0;
@@ -20,7 +21,7 @@ export function buildAIPaletteCommands(session, translate = t, documentId = sess
     ...AI_OPERATIONS.map(({ id }) => row(`${AI_OPERATION_PREFIX}${id}`,
       translate('app.quickaction.ai_operation', { name: translate(aiOperationTitleKey(id)) }),
       translate('app.quickaction.ai_operation_subtitle'), ['ai', 'gpt', id], textReason)),
-    ...contributions('aiPaletteCommands').flatMap(build => build({ session, documentId, translate, unavailableReason: textReason })),
+    ...contributions('aiPaletteCommands').flatMap(build => build({ session, documentId, entry, translate, unavailableReason: textReason })),
     row('ai-settings', translate('app.quickaction.ai_settings'), '', ['ai', 'settings', 'api', 'key', 'model'], ''),
     row('ai-writing-assistant', translate('app.writing_assistant.title'), translate('app.quickaction.writing_assistant_subtitle'),
       ['ai', 'writing', 'assistant', 'humanize', 'rewrite'], documentReason),

@@ -49,7 +49,7 @@ export function ImagePreviewArea({ entry, documentId, visible, viewOnly, split, 
       clientX => changeRatio(previewRatioFromHandleClientX(clientX, row.current.getBoundingClientRect())),
       () => { stopDrag.current = null; setDragging(false); });
   };
-  const preview = visible && <aside className="image-preview-pane" style={side ? styles.preview : { flex: '1 1 0%' }} aria-label={t('app.image_preview')}>
+  const preview = visible && <aside className="image-preview-pane preview-shell" style={side ? styles.preview : { flex: '1 1 0%' }} aria-label={t('app.image_preview')}>
     {side && <button type="button" className="image-preview-close" disabled={busy} title={t('app.hide_preview')}
       aria-label={t('app.hide_preview')} onClick={onClose}><X size={14} /></button>}
     {source && !failed ? <img src={source} alt={entry?.metadata?.name ?? ''} onError={() => setFailed(true)} />

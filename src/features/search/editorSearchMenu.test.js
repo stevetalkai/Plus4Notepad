@@ -6,6 +6,7 @@ import { annotationModel, editModel } from '../annotations/annotationTestSupport
 import { componentHarness, fixtureEditor } from '../editor/editorLifecycleTestSupport.js';
 import * as lifecycle from '../editor/editorLifecycle.js';
 import * as statistics from '../editor/statistics.js';
+import * as statisticsScheduler from '../editor/statisticsScheduler.js';
 
 // Use the real Monaco text model/undo history and the installed addAction
 // lifetime contract, without mounting a browser or starting the application.
@@ -127,13 +128,14 @@ async function searchComponentHarness() {
     '../search/editorSearchMenu.js': { installEditorSearchMenu },
     './editorSelectionMenu.js': { installEditorSelectionMenu: () => noop },
     '../scripts/editorScriptMenu.js': { installEditorScriptMenu: () => noop },
+    '../textActions/editorTextTransformMenu.js': { installEditorTextTransformMenu: () => () => {} },
     '../ai/editorAIMenu.js': { installEditorAIMenu: () => noop },
-    '../textActions/textTransformMenu.js': { installTextTransformMenu: () => noop },
     '../../extensions.js': { contributions: () => [] },
     './columnSelection.js': { installColumnSelection: () => ({ options: () => ({}), dispose: noop }) },
     '../../i18n/zh-Hans.js': { t: key => key },
     './editorPreferences.js': { editorPreferenceOptions: () => ({}) },
     './statistics.js': statistics,
+    './statisticsScheduler.js': statisticsScheduler,
     '../themes/EditorThemeContext.jsx': { useEditorTheme: () => 'fixture-theme' },
     './logs/logLevelDecorations.js': { attachLogLevelDecorations: () => ({ refreshFileName: noop, dispose: noop }) },
     './fullwidthHighlight.js': { installFullwidthHighlight: () => ({ refresh: noop, dispose: noop }) },

@@ -75,14 +75,14 @@ export function useScripts({ session, split, runtime, beforeRun, onReport, onPac
       || !!controller.getSnapshot().preview || transition.current || packageController.protected() || copyForm.current.open
       || callbacks.current.demoController?.protected() || shareController.protected(),
     onError: error => controller.fail(error),
-    onRun: (id, expected) => {
+    onRun: (id, expected, target) => {
       // Remove the closed confirmation only from the calculation guard.
       // File mutation and navigation remain blocked until React rechecks them.
       runtime.current.runBlockedWithoutAnnotations = !!runtime.current.pinnedConfirmationBlocked;
       return callbacks.current.actions.runPlugin(id, () => {
         const current = libraryStore.getSnapshot().plugins.find(item => item.id === id);
         return current?.isPinned && current.isEnabled && current.source === expected.source;
-      });
+      }, target);
     },
   }));
   const pinnedController = pinnedLease.resource;
@@ -176,12 +176,12 @@ export function useScripts({ session, split, runtime, beforeRun, onReport, onPac
       return demo.controller.open(selected && { ...selected, name: scriptPluginName(selected, t) });
     },
     runCurrent: () => run(), runSelection: target => run(true, target),
-    runPlugin: async (id, isAllowed = () => true) => {
+    runPlugin: async (id, isAllowed = () => true, capturedTarget) => {
       if (unavailable()) return null;
       let prepared;
       transition.current = true; setTransitioning(true);
       try {
-        const target = scriptEditorTarget(session, callbacks.current.split);
+        const target = capturedTarget ?? scriptEditorTarget(session, callbacks.current.split);
         prepared = prepareScriptLibraryRunTarget(session, target, input => scriptEditorTarget(session, callbacks.current.split, input.role));
         if (!await libraryStore.select(id)) return null;
         if (!prepared.current() || !isAllowed()) { controller.fail({ code: 'scriptInputChanged' }); return null; }

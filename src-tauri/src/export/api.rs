@@ -9,7 +9,10 @@ pub use super::commands::ExportResult;
 pub use super::files::{suggested_name, write_atomic};
 
 /// A wrapping app can manage its own page decoration for rendered PDF and image exports.
-pub struct ExportPageDecorator(pub fn(String) -> String);
+pub struct ExportPageDecorator {
+    pub enabled: fn(&AppHandle) -> bool,
+    pub decorate: fn(String) -> String,
+}
 
 /// The saved path of an open document, if it has a safe one.
 pub fn document_path(app: &AppHandle, document_id: &str) -> Option<PathBuf> {

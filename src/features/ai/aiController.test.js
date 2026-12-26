@@ -161,3 +161,28 @@ test('error kinds become the original messages and the palette lists the AI grou
   assert.equal(empty[0].available, false);
   assert.equal(empty[6].available, true, 'settings never need a document');
 });
+
+test('quick AI captures group four and its selection before waiting for settings or dialogs', async () => {
+  const selection = { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 };
+  const f = fixture({ selection, answers: ['ok', 'apply'] });
+  const primary = model('PRIMARY');
+  f.session.entries.set('main', { buffer: primary, metadata: { id: 'main', name: 'main.txt' } });
+  f.session.activeId = 'main';
+  const sourceEditor = { getSelections: () => [selection], getPosition: () => null };
+  let focused = 'doc';
+  f.controller.split.resolveTarget = (id = focused) => ({ documentId: id, role: id === 'doc' ? 'quaternary' : 'primary',
+    model: id === 'doc' ? f.buffer : primary, editor: id === 'doc' ? sourceEditor : null });
+  f.controller.platform.getAiSettings = async () => { focused = 'main'; return { hasKey: true }; };
+  await f.controller.run('summarize');
+  assert.equal(f.requests.find(([kind]) => kind === 'complete')[1].userText, 'beta');
+  assert.equal(f.buffer.getValue(), 'alpha\nRESULT'); assert.equal(f.buffer.replaced, 1);
+  assert.equal(primary.getValue(), 'PRIMARY'); assert.equal(f.session.activeId, 'main');
+});
+
+test('AI palette availability follows the focused group rather than the primary document', () => {
+  const f = fixture();
+  f.session.entries.set('empty', { buffer: model(''), metadata: { id: 'empty' } });
+  const rows = buildAIPaletteCommands(f.session, translate, { documentId: 'empty' });
+  assert.equal(rows[0].available, false); assert.equal(rows[0].unavailableReason, translate('app.ai_document_empty'));
+  assert.equal(rows.at(-1).available, true);
+});

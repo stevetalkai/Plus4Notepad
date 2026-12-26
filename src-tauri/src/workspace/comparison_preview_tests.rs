@@ -52,6 +52,23 @@ impl Fixture {
 }
 
 #[test]
+fn a_closed_workspace_never_reaches_the_native_registration_callback() {
+    let fixture = Fixture::new(b"left", b"right");
+    let called = std::cell::Cell::new(false);
+    let result = fixture.state.map_comparison_with_hooks(
+        &fixture.request,
+        || {},
+        || fixture.state.close(&fixture.root.id).unwrap(),
+        |_| {
+            called.set(true);
+            Ok(())
+        },
+    );
+    assert!(result.is_err());
+    assert!(!called.get());
+}
+
+#[test]
 fn pair_returns_ordered_disk_snapshots_preserving_mixed_newlines_bom_encoding_and_raw_versions() {
     let left = "\u{feff}第一行\r\n第二行\n末行\r".as_bytes();
     let right = [0xff, 0xfe, b'A', 0, 0x2d, 0x4e, 13, 0, 10, 0];
@@ -93,6 +110,94 @@ fn identical_contents_and_empty_files_are_allowed_when_nodes_are_distinct() {
         assert_eq!(result.left.version, result.right.version);
         assert_ne!(result.baseline_node_id, result.node_id);
     }
+}
+
+#[test]
+fn native_extension_registration_reuses_open_tabs_and_reports_only_new_record_ownership() {
+    let fixture = Fixture::new(b"left", b"right");
+    let files = FileSessions::default();
+    let first = fixture
+        .state
+        .register_comparison_files(
+            &files,
+            &fixture.root.id,
+            &fixture.request.baseline_node_id,
+            &fixture.request.node_id,
+        )
+        .unwrap();
+    assert_eq!(first.owned_ids.len(), 2);
+    let second = fixture
+        .state
+        .register_comparison_files(
+            &files,
+            &fixture.root.id,
+            &fixture.request.baseline_node_id,
+            &fixture.request.node_id,
+        )
+        .unwrap();
+    assert_eq!(first.left.id, second.left.id);
+    assert_eq!(first.right.id, second.right.id);
+    assert!(second.owned_ids.is_empty());
+    assert_eq!(files.0.lock().unwrap().len(), 2);
+    assert_eq!(
+        files.0.lock().unwrap()[&first.left.id].path,
+        fixture.path("left").canonicalize().unwrap()
+    );
+}
+
+#[test]
+fn registered_comparison_saves_keep_encoding_bom_and_reject_newer_external_contents() {
+    let bytes = [0xff, 0xfe, b'A', 0, 13, 0, 10, 0];
+    let fixture = Fixture::new(&bytes, b"right");
+    let files = FileSessions::default();
+    let pair = fixture
+        .state
+        .register_comparison_files(
+            &files,
+            &fixture.root.id,
+            &fixture.request.baseline_node_id,
+            &fixture.request.node_id,
+        )
+        .unwrap();
+    let snapshots = crate::files::snapshots::FileSnapshots(std::sync::Mutex::new(
+        crate::files::snapshots::SnapshotStore::load(
+            fixture.folder.path().join("Backups"),
+            fixture.folder.path().join("snapshots.json"),
+        ),
+    ));
+    let saved = crate::files::commands::save_registered_document(
+        &files,
+        &snapshots,
+        pair.left.id.clone(),
+        "中\r\n".into(),
+        pair.left.encoding.clone(),
+        pair.left.version,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(saved.encoding, "utf-16le");
+    assert!(saved.bom);
+    assert_eq!(
+        fs::read(fixture.path("left")).unwrap(),
+        [0xff, 0xfe, 0x2d, 0x4e, 13, 0, 10, 0]
+    );
+    fs::write(fixture.path("left"), b"newer external contents").unwrap();
+    let error = crate::files::commands::save_registered_document(
+        &files,
+        &snapshots,
+        pair.left.id,
+        "must not overwrite".into(),
+        saved.encoding,
+        saved.version,
+    )
+    .err()
+    .unwrap();
+    assert_eq!(error.code, "externalChange");
+    assert_eq!(
+        fs::read(fixture.path("left")).unwrap(),
+        b"newer external contents"
+    );
+    assert_eq!(fs::read(fixture.path("right")).unwrap(), b"right");
 }
 
 #[test]

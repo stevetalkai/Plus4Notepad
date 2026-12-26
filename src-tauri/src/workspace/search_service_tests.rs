@@ -138,8 +138,8 @@ fn search_service_accepts_only_selected_registered_directory_and_does_not_need_e
     let result = fixture.page(&info);
     assert_eq!(result.result.file_count, 1);
     assert_eq!(
-        result.file_groups[0].relative_path,
-        Path::new("deep/file.txt").to_string_lossy()
+        Path::new(&result.file_groups[0].relative_path),
+        Path::new("deep/file.txt")
     );
     let mut bad = fixture.request("needle");
     bad.directory_id = fixture.folder.path().to_string_lossy().into_owned();

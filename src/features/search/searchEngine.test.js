@@ -28,28 +28,28 @@ test('previous without an exact selected result starts at the last match', (t) =
   assert.equal(fixture.selection.startColumn, 4);
 });
 
-test('collect emits source ordered stable rows, total beyond 2000 and truncation without moving selection', (t) => {
-  const fixture = searchFixture(Array.from({ length: 2003 }, (_, index) => `row${index}: target`).join('\n'));
+test('collect emits source ordered stable rows, total beyond 20000 and truncation without moving selection', (t) => {
+  const fixture = searchFixture(Array.from({ length: 20003 }, (_, index) => `row${index}: target`).join('\n'));
   t.after(() => fixture.dispose());
   fixture.engine.collect(request('target'));
   const result = fixture.last('searchMatches');
-  assert.equal(result.totalMatches, 2003);
-  assert.equal(result.matches.length, 2000);
+  assert.equal(result.totalMatches, 20003);
+  assert.equal(result.matches.length, 20000);
   assert.equal(result.isTruncated, true);
   assert.deepEqual(result.matches[0], { id: '1:7-13:0', lineNumber: 1,
     startColumn: 7, endColumn: 13, lineText: 'row0: target' });
-  assert.equal(result.matches.at(-1).lineNumber, 2000);
+  assert.equal(result.matches.at(-1).lineNumber, 20000);
   assert.equal(fixture.selections.length, 0);
   assert.equal(fixture.focusCount, 0);
   fixture.engine.collect(request('target'));
   assert.deepEqual(fixture.last('searchMatches').matches[0], result.matches[0]);
 });
 
-test('collect retains main multi-line result row length while keeping only its first source line', (t) => {
+test('multi-line results keep highlights within the first source line', (t) => {
   const fixture = searchFixture('alpha\nbeta'); t.after(() => fixture.dispose());
   fixture.engine.collect(request('alpha\\nbeta', { isRegex: true }));
-  assert.deepEqual(fixture.last('searchMatches').matches[0], { id: '1:1-11:0',
-    lineNumber: 1, startColumn: 1, endColumn: 11, lineText: 'alpha' });
+  assert.deepEqual(fixture.last('searchMatches').matches[0], { id: '1:1-6:0',
+    lineNumber: 1, startColumn: 1, endColumn: 6, lineText: 'alpha' });
 });
 
 test('regex replaces capture references, full matches and literal dollars while ordinary modes keep text literal', async (t) => {

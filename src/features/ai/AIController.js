@@ -1,6 +1,6 @@
 // Fixed main runAIOperation / executeAIOperation / applyAIResult
 // (EditorViewModel.swift 2473-2582, 2820-2896): check the key, capture the
-// focused editor's selection or whole text, confirm, ask the model (50 s),
+// originating editor's selection or whole text, confirm, ask the model (50 s),
 // preview the result and apply it only to the unchanged source document.
 import { desktop } from '../../platform/desktop.js';
 import { t } from '../../i18n/zh-Hans.js';

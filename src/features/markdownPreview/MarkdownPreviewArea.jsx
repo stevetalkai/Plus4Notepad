@@ -51,7 +51,7 @@ export function MarkdownPreviewArea({ state, controller, children, busy = false,
           const next = { ArrowLeft: ratio + .025, ArrowRight: ratio - .025, Home: .2, End: .8 }[event.key];
           if (next !== undefined) { event.preventDefault(); event.stopPropagation(); changeRatio(next); }
         }} />
-      <aside className="markdown-preview-pane" style={styles.preview} aria-label={t('app.markdown_preview')}>
+      <aside className="markdown-preview-pane preview-shell" style={styles.preview} aria-label={t('app.markdown_preview')}>
         <button type="button" className={`markdown-preview-action markdown-copy-all-button${state.headings.length ? ' has-outline' : ''}`}
           title={t('app.markdown_copy_all')} aria-label={t('app.markdown_copy_all')} onClick={controller.copyAll}><Copy size={15} /></button>
         <MarkdownPreviewToc state={state} controller={controller} disabled={busy} />

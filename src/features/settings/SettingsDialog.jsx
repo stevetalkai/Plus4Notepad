@@ -9,7 +9,7 @@ import './settings.css';
 import { contributions } from '../../extensions.js';
 import { SnippetSettingsPanel } from '../snippets/SnippetSettingsPanel.jsx';
 import { AISettingsPanel } from '../ai/AISettingsPanel.jsx';
-import { ToolbarSettings } from '../toolbar/ToolbarSettings.jsx';
+import { ToolbarVisibilitySettings } from '../toolbar/ToolbarVisibilitySettings.jsx';
 
 const tabs = [
   ['appearance', Palette], ['icons', Grid2X2], ['editor', SlidersHorizontal],
@@ -67,8 +67,9 @@ export function SettingsDialog({ dialog, finish, appearance, updateAppearance, s
         <EditorLanguageNotice />
         <ThemePanel mode={appearance.theme} selectedId={appearance.themePackId}
           onSelect={(themePackId) => updateAppearance({ themePackId })} />
-      </div> : tab === 'icons' ? <><ToolbarSettings /><IconPackPanel selectedId={appearance.iconPackId}
-        onSelect={(iconPackId) => updateAppearance({ iconPackId })} /></>
+      </div> : tab === 'icons' ? <><IconPackPanel selectedId={appearance.iconPackId}
+        onSelect={(iconPackId) => updateAppearance({ iconPackId })} />
+        <ToolbarVisibilitySettings appearance={appearance} update={updateAppearance} /></>
         : tab === 'snippets' ? <SnippetSettingsPanel store={snippets} />
         : tab === 'ai' ? <AISettingsPanel />
         : <EditorSettingsPanel appearance={appearance} update={updateAppearance} platform={dialog.platform} />}

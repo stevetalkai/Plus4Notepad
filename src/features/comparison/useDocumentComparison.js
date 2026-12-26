@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { captureDocumentComparison, comparisonSourcesAvailable, comparisonUsesDocument } from './documentComparison.js';
+import { captureDocumentComparison, captureGroupComparison, comparisonSourcesAvailable, comparisonUsesDocument } from './documentComparison.js';
 import { captureSavedComparison, captureClipboardComparison } from './comparisonSources.js';
 import { t } from '../../i18n/zh-Hans.js';
-import { contributions } from '../../extensions.js';
+import { captureComparisonRecovery, recoverComparison } from './comparisonRecovery.js';
 
 function labelSourceComparison(snapshot) {
   return Object.freeze({ ...snapshot, fileName: snapshot.originalName,
@@ -15,39 +15,33 @@ export function useDocumentComparison(session) {
   const [mode, setModeState] = useState('side-by-side');
   const current = useRef(null);
   const request = useRef(0);
-  const commandHandler = useRef(null);
-  const registerCommands = useCallback(handler => {
-    commandHandler.current = handler;
-    return () => { if (commandHandler.current === handler) commandHandler.current = null; };
-  }, []);
-  const handleCommand = useCallback((...args) => commandHandler.current?.(...args) ?? false, []);
   const previousSession = useRef(session);
-  const close = useCallback(() => { request.current += 1; current.current = null; setComparison(null); }, []);
+  const lifecycle = useRef({});
+  const recovering = useRef(null);
+  const prepareChange = useCallback(() => lifecycle.current.prepareChange?.() ?? Promise.resolve(true), []);
+  const close = useCallback(() => {
+    if (lifecycle.current.canChange?.() === false) return false;
+    request.current += 1; current.current = null; setComparison(null); return true;
+  }, []);
   const commit = useCallback((snapshot) => {
-    snapshot = Object.freeze({ ...snapshot, comparisonId: crypto.randomUUID() });
+    if (lifecycle.current.canChange?.() === false) return null;
     current.current = snapshot;
     setComparison(snapshot);
     setModeState('side-by-side');
     return snapshot;
   }, []);
-  const updateSnapshot = useCallback(patch => {
-    if (!current.current) return;
-    const snapshot = Object.freeze({ ...current.current, ...patch });
-    current.current = snapshot; setComparison(snapshot);
+  const restore = useCallback(snapshot => {
+    if (current.current) return false;
+    request.current += 1;
+    current.current = snapshot; setComparison(snapshot); setModeState('side-by-side'); return true;
   }, []);
-  const restore = useCallback((snapshot, mode) => {
-    if (!snapshot || typeof snapshot.originalText !== 'string' || typeof snapshot.modifiedText !== 'string') return;
-    const restored = commit(snapshot);
-    setModeState(mode === 'inline' ? 'inline' : 'side-by-side');
-    return restored;
-  }, [commit]);
   const open = useCallback((primaryId, otherId) => {
     request.current += 1;
     return commit(captureDocumentComparison(session, primaryId, otherId));
   }, [session, commit]);
-  const openGroups = useCallback((first, second) => {
+  const openPair = useCallback((firstId, secondId) => {
     request.current += 1;
-    return commit(captureDocumentComparison(session, first, second, { anyGroup: true }));
+    return commit(captureGroupComparison(session, firstId, secondId));
   }, [session, commit]);
   const openSource = useCallback(async (capture, primaryId) => {
     const revision = ++request.current;
@@ -71,20 +65,40 @@ export function useDocumentComparison(session) {
   const setMode = useCallback((next) => setModeState(next === 'inline' ? 'inline' : 'side-by-side'), []);
   const toggleMode = useCallback(() => setModeState((value) => value === 'inline' ? 'side-by-side' : 'inline'), []);
   useEffect(() => {
+    if (session.restoring || !Object.hasOwn(session, 'pendingComparison')) return;
+    const pending = session.pendingComparison; delete session.pendingComparison;
+    if (current.current || !pending) return;
+    const recovered = recoverComparison(session, pending);
+    if (recovered) {
+      recovering.current = recovered.comparison;
+      restore(recovered.comparison); setModeState(recovered.mode);
+    }
+  }, [session, session.restoring, session.recoveryEpoch, restore]);
+  useEffect(() => {
+    if (session.restoring || Object.hasOwn(session, 'pendingComparison')) return;
+    if (recovering.current && comparison !== recovering.current) return;
+    recovering.current = null;
+    session.comparisonRecovery = captureComparisonRecovery(session, comparison, mode);
+    session.comparisonVersion = (session.comparisonVersion ?? 0) + 1;
+    session.publish();
+  }, [session, comparison, mode, session.restoring]);
+  useEffect(() => {
     if (previousSession.current !== session) { previousSession.current = session; close(); }
     const unsubscribeBeforeRemove = session.subscribeBeforeRemove((id) => {
+      const detached = lifecycle.current.detachDocument?.(current.current, id, session);
+      if (detached && detached !== current.current) {
+        request.current += 1;
+        current.current = detached; setComparison(detached); return;
+      }
       // Clear the authoritative comparison state before the source is disposed.
       // The displayed comparison models contain independent text snapshots.
-      if (comparisonUsesDocument(current.current, id)) {
-        const lifetime = contributions('comparisonLifetimes')[0];
-        const next = lifetime?.beforeSourceRemoved?.(current.current, session.entries.get(id), id);
-        if (next) { current.current = next; setComparison(next); } else close();
-      }
+      if (comparisonUsesDocument(current.current, id)) close();
     });
     const unsubscribe = session.subscribe(() => {
-      if (current.current && !current.current.detached && !comparisonSourcesAvailable(session, current.current)) close();
+      if (current.current && !(lifecycle.current.sourcesAvailable?.(current.current, session)
+        ?? comparisonSourcesAvailable(session, current.current))) close();
     });
     return () => { unsubscribeBeforeRemove(); unsubscribe(); request.current += 1; current.current = null; };
   }, [session, close]);
-  return { comparison, mode, open, openGroups, openSaved, openClipboard, openWorkspace, close, restore, updateSnapshot, setMode, toggleMode, registerCommands, handleCommand };
+  return { comparison, mode, open, openPair, openSaved, openClipboard, openWorkspace, close, setMode, toggleMode, lifecycle, prepareChange, restore };
 }

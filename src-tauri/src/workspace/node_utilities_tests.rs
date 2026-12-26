@@ -249,6 +249,10 @@ fn adapter_recheck_and_post_request_check_reject_external_replacement() {
     }
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn replaced_root_and_registered_parent_cannot_show_or_copy_an_item_from_the_old_handle() {
     for replace_root in [true, false] {

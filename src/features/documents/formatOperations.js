@@ -8,7 +8,7 @@ export function documentText(entry) {
 
 export function convertLineEnding(session, id, ending) {
   const entry = session.entries.get(id);
-  if (!entry) return false;
+  if (!entry || entry.metadata.unloaded) return false;
   if (entry.metadata.streamed) {
     if (entry.metadata.eol !== ending) { entry.nextLineEnding = ending; entry.buffer.changeLineEnding(ending); }
     return true;

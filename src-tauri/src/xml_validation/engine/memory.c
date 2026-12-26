@@ -9,7 +9,13 @@
 #include <string.h>
 
 #define NP_MEMORY_LIMIT ((size_t)128 * 1024 * 1024)
-typedef union { max_align_t alignment; size_t size; } NPAllocation;
+/* MSVC exposes max_align_t only in C++; double is its most aligned C type. */
+#ifdef _MSC_VER
+typedef double NPMaxAlign;
+#else
+typedef max_align_t NPMaxAlign;
+#endif
+typedef union { NPMaxAlign alignment; size_t size; } NPAllocation;
 static size_t allocated;
 static int failed;
 static int installed;

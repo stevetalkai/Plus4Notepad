@@ -18,10 +18,8 @@ import * as workspaceExtensions from '../layout/workspaceExtensions.js';
 import { isExportAction } from '../export/exportActions.js';
 import * as extensions from '../../extensions.js';
 import { handleMarkdownModalCommand } from '../markdownEditing/markdownModalCommands.js';
-import * as groupActions from '../split/groupActions.js';
-import * as textTransforms from '../textActions/runTextTransform.js';
-import * as plainTextImagePaste from '../markdownImages/plainTextImagePaste.js';
-import * as toolbarVisibility from '../toolbar/ToolbarVisibilityStore.js';
+import { toggleCompactToolbar } from '../toolbar/toolbarVisibility.js';
+import { runTextTransformCommand } from '../textActions/textTransformCommands.js';
 
 // Execute the actual hook and command dispatchers, not copied guard logic.
 // Only unrelated services and the absent DOM/editor view are replaced.
@@ -84,10 +82,7 @@ export function scriptActionFixture(kind = 'report', overrides = {}) {
     '../jsonFormatting/JSONFormatting.js': { isJSONFormattingModel: () => false, formatJSONEditorDocument: unhandled },
   }, page);
   const modules = {
-    '../split/groupActions.js': groupActions,
-    '../textActions/runTextTransform.js': textTransforms,
-    '../markdownImages/plainTextImagePaste.js': plainTextImagePaste,
-    '../toolbar/ToolbarVisibilityStore.js': toolbarVisibility,
+    '../toolbar/toolbarVisibility.js': { toggleCompactToolbar },
     react: { useRef: initial => ({ current: initial }), useState: initial => [initial, noop] },
     '../../platform/desktop.js': { desktop: { destroy: async () => { calls.destroy++; } } },
     '../../i18n/zh-Hans.js': { t: key => key, errorMessage: error => error.code },
@@ -102,6 +97,7 @@ export function scriptActionFixture(kind = 'report', overrides = {}) {
       if (!['cut', 'copy', 'paste'].includes(args.id)) return false;
       calls.bodyClipboard.push(args.id); return true;
     } },
+    '../textActions/textTransformCommands.js': { runTextTransformCommand },
     '../editor/textFieldClipboard.js': { async runTextFieldClipboardCommand(args) {
       calls.textFieldClipboard.push(args.id);
       return runTextFieldClipboardCommand({ ...args, target: page.activeElement });
@@ -137,7 +133,7 @@ export function scriptActionFixture(kind = 'report', overrides = {}) {
   const { useAppActions } = evaluate(hookSource, modules, page);
   const props = { session, activeId: 'body', dialog: null, appearance: { tabSize: 4 },
     show: async error => { calls.errors.push(error); }, decideClose: noop, update: noop, toggle: noop,
-    split: { resolveTarget: () => target }, comparison: { comparison: null },
+    comparison: { comparison: null },
     annotations: { close: noop, store: { flushPersistence: noop } },
     search: { controller: { getSnapshot: () => ({ busy: false }), clearNotice: noop, closePanel: noop } },
     folderSearch: { store: { isResultsFocused: () => false, cancelNavigation: noop } },
@@ -149,6 +145,7 @@ export function scriptActionFixture(kind = 'report', overrides = {}) {
       closeSaveCopy: () => { calls.closeSaveCopy++; },
     } },
     ...overrides,
+    split: { resolveTarget: () => target, ...overrides.split },
   };
   const hook = useAppActions(props);
   return { ...hook, calls, field, page, props, model, get bodyText() { return bodyText; } };

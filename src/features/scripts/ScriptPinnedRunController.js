@@ -1,7 +1,7 @@
 import { scriptPluginName, trimScriptName } from './scriptPluginPresentation.js';
 
 // The toolbar asks first; numbered menu entries run without this dialog.
-// Hold the clicked primary document and script while the confirmation is open.
+// Hold the clicked document and script while the confirmation is open.
 export class ScriptPinnedRunController {
   constructor({ libraryStore, prepareTarget, getBlocked, getConfirmationBlocked, onRun, onError, t }) {
     Object.assign(this, { libraryStore, prepareTarget, getBlocked, getConfirmationBlocked, onRun, onError, t });
@@ -48,7 +48,7 @@ export class ScriptPinnedRunController {
     const valid = !invalidated && this.matches(current) && target.current();
     this.clear();
     if (blocked || !valid) { this.onError({ code: blocked ? 'scriptUnavailable' : 'scriptInputChanged' }); return null; }
-    return this.onRun(plugin.id, plugin);
+    return this.onRun(plugin.id, plugin, target.target);
   };
   dispose = () => { this.clear(); this.disposed = true; this.listeners.clear(); };
 }

@@ -6,6 +6,7 @@ import * as scriptShortcuts from './scriptShortcuts.js';
 import * as searchShortcuts from './searchShortcuts.js';
 import * as keyboardShortcuts from './keyboardShortcuts.js';
 import * as shortcutEvent from './shortcutEvent.js';
+import * as editorGroupShortcuts from './editorGroupShortcuts.js';
 
 const code = (await transform(await readFile(new URL('./useDesktopEvents.js', import.meta.url), 'utf8'), { format: 'cjs' })).code;
 export async function desktopEventsFixture(platform, desktopAvailable, onAction) {
@@ -18,6 +19,7 @@ export async function desktopEventsFixture(platform, desktopAvailable, onAction)
     './searchShortcuts.js': searchShortcuts, './scriptShortcuts.js': scriptShortcuts,
     './keyboardShortcuts.js': keyboardShortcuts,
     './shortcutEvent.js': shortcutEvent,
+    './editorGroupShortcuts.js': editorGroupShortcuts,
   };
   const module = { exports: {} };
   new vm.Script(code).runInContext(vm.createContext({ module, exports: module.exports, navigator: { platform },

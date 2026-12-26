@@ -46,6 +46,25 @@ fn actual_utf8_log_can_be_read_across_a_split_scalar_and_rejects_edits() {
 }
 
 #[test]
+fn streamed_logs_allow_split_characters_after_an_ascii_header() {
+    let dir = tempfile::tempdir().unwrap();
+    for (id, body) in super::codec_tests::split_legacy_logs() {
+        let path = dir.path().join(format!("{id}.log"));
+        let mut file = File::create(&path).unwrap();
+        file.write_all(&vec![b'A'; super::codec::SAMPLE_BYTES])
+            .unwrap();
+        let chunk = super::codec::encode(&body, id, false).unwrap();
+        while file.metadata().unwrap().len() < 16 * MIB {
+            file.write_all(&chunk).unwrap();
+        }
+        drop(file);
+        let (record, _) = storage::read_document(&path, None).unwrap();
+        assert!(record.stream.is_some());
+        assert_eq!(record.encoding, id);
+    }
+}
+
+#[test]
 fn utf16_and_legacy_logs_keep_their_encoding_after_an_ascii_header() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("utf16.log");

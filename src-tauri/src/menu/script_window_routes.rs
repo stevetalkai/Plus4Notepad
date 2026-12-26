@@ -10,8 +10,6 @@ const MAIN_ACTIONS: &[&str] = &[
     "import-mac-data",
     "reveal-document",
     "copy-document-path",
-    "save",
-    "save-as",
     "print",
     "export-html",
     "export-pdf",
@@ -62,7 +60,7 @@ mod tests {
             assert_eq!(destination(true, action), "script");
             assert_eq!(destination(false, action), "main");
         }
-        for action in ["new", "open", "save", "open-script", "keyboard-shortcuts"] {
+        for action in ["new", "open", "open-script", "keyboard-shortcuts"] {
             assert_eq!(destination(true, action), "main");
         }
     }
@@ -73,8 +71,8 @@ mod tests {
             ("commands", "script"),
             ("new", "main"),
             ("open", "main"),
-            ("save", "main"),
-            ("save-as", "main"),
+            ("save", "script"),
+            ("save-as", "script"),
             ("close", "script"),
             ("reopen", "main"),
             ("file-info", "script"),

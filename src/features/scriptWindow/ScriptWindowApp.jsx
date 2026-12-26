@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { desktop, desktopAvailable } from '../../platform/desktop.js';
 import { scriptShortcutAction } from '../../platform/scriptShortcuts.js';
+import { runScriptWindowFileCommand, scriptWindowFileShortcut } from './scriptWindowFileCommands.js';
 import { t, errorMessage } from '../../i18n/zh-Hans.js';
 import { setSessionLocale } from '../../i18n/localeStore.js';
 import { useLocale } from '../../i18n/useLocale.js';
@@ -68,6 +69,7 @@ export function ScriptWindowApp({ platform = desktop }) {
     const menu = async id => {
       if (disposed) return;
       try {
+        if (await runScriptWindowFileCommand({ id, client, root: document })) return;
         if (id.startsWith('script-menu:')) { await client.action('runPinnedMenu', id); return; }
         if (id === 'close' || id === 'scripts') { await client.action('closePanel'); return; }
         if (id === 'quit') {
@@ -100,6 +102,12 @@ export function ScriptWindowApp({ platform = desktop }) {
       if (event.defaultPrevented || event.keyCode === 229) return;
       // Native macOS menu accelerators already send the action once.
       if (desktopAvailable && /Mac/.test(navigator.platform)) return;
+      const fileId = scriptWindowFileShortcut(event, navigator.platform);
+      if (fileId) {
+        event.preventDefault(); event.stopPropagation();
+        void runScriptWindowFileCommand({ id: fileId, client, root: document }).catch(error => client.fail(error));
+        return;
+      }
       const id = scriptShortcutAction(event, navigator.platform);
       if (!id) return;
       event.preventDefault(); event.stopPropagation();

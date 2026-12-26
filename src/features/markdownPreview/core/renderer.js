@@ -67,7 +67,7 @@ export async function renderMarkdownHtml(source, options = {}) {
   return String(file);
 }
 
-export { renderMermaidDiagrams } from "./mermaidRenderer.js";
+export { renderMermaidDiagrams } from './mermaidRenderer.js';
 
 function createMarkdownProcessor(options, source = "") {
   return unified()

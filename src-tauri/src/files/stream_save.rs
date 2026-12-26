@@ -20,6 +20,7 @@ struct Pending {
     size: u64,
     chunks: u64,
     copied: bool,
+    recovery: Option<super::live_drafts::RecoveryRevision>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -30,6 +31,8 @@ pub struct Begin {
     save_as: bool,
     name: String,
     copy_original: bool,
+    #[serde(default)]
+    recovery: Option<super::live_drafts::RecoveryRevision>,
 }
 
 #[tauri::command(async)]
@@ -38,9 +41,17 @@ pub fn begin_stream_save(
     window: WebviewWindow,
     files: State<'_, FileSessions>,
     writes: State<'_, Writes>,
+    session: State<'_, super::session_store::OpenTabsSession>,
     request: Begin,
 ) -> Result<Option<String>, FileError> {
     check_window(&window)?;
+    {
+        let session = session
+            .0
+            .lock()
+            .map_err(|_| FileError::new("state", "session unavailable"))?;
+        super::live_drafts::validate_write(&session.epoch, request.recovery.as_ref())?;
+    }
     if !codec::supported_encoding(&request.encoding) && request.encoding != "ascii" {
         return Err(FileError::new("encoding", &request.encoding));
     }
@@ -137,6 +148,7 @@ pub fn begin_stream_save(
                 size,
                 chunks: 0,
                 copied,
+                recovery: request.recovery,
             },
         );
     Ok(Some(token))
@@ -175,6 +187,7 @@ pub fn finish_stream_save(
     writes: State<'_, Writes>,
     files: State<'_, FileSessions>,
     recent: State<'_, RecentFiles>,
+    session: State<'_, super::session_store::OpenTabsSession>,
     token: String,
     chunks: u64,
     commit: bool,
@@ -192,7 +205,15 @@ pub fn finish_stream_save(
     if pending.chunks != chunks {
         return Err(FileError::new("state", "missing save chunk"));
     }
+    let mut session = session
+        .0
+        .lock()
+        .map_err(|_| FileError::new("state", "session unavailable"))?;
+    let recovery = pending.recovery.clone();
+    super::live_drafts::validate_write(&session.epoch, recovery.as_ref())?;
     let document = commit_pending(&files, pending)?;
+    session.file_drafts.note_saved(&document.id, recovery);
+    drop(session);
     remember_recent(&recent, std::path::Path::new(&document.path));
     Ok(Some(document))
 }
@@ -282,6 +303,7 @@ mod tests {
             size: bytes.len() as u64,
             chunks: 1,
             copied: false,
+            recovery: None,
         }
     }
     #[test]

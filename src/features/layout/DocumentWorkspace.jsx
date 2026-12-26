@@ -1,4 +1,5 @@
 import { EditorThemeProvider } from '../themes/EditorThemeContext.jsx';
+import { productName } from '../../branding.js';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppearance } from './useAppearance.js';
 import { useDialogs } from '../dialogs/useDialogs.js';
@@ -12,6 +13,7 @@ import { MacImportDialog } from '../migration/MacImportDialog.jsx';
 import { scriptComputationFileBlocked } from './scriptComputationGuards.js';
 import { useSplitEditors } from '../split/useSplitEditors.js';
 import { SplitEditorArea } from '../split/SplitEditorArea.jsx';
+import { DeferredFileNotice, useLargeFileConfirmation } from '../documents/DeferredFileNotice.jsx';
 import { useDocumentPreview } from '../preview/useDocumentPreview.js';
 import { documentPreviewKind, primaryPreviewEntry } from '../preview/previewTarget.js';
 import { useMarkdownPreview } from '../markdownPreview/useMarkdownPreview.js';
@@ -100,11 +102,10 @@ import { useScriptNativeMenu } from '../scripts/scriptNativeMenu.js';
 import { useScriptWindowHost } from '../scriptWindow/useScriptWindowHost.js';
 import '../focus/focusEditor.css';
 import '../preview/previewTheme.css';
-import { editorGroupShortcut } from '../split/groupShortcuts.js';
 import { workspaceStatusNotice } from './workspaceStatusNotice.js';
 import { useStatusMessageHistory } from '../statusHistory/useStatusMessageHistory.js';
 import { useRendererViewRecovery } from '../documents/useRendererViewRecovery.js';
-import { toolbarVisibilityStore } from '../toolbar/ToolbarVisibilityStore.js';
+import { toolbarIsCompact } from '../toolbar/toolbarVisibility.js';
 
 export function DocumentWorkspace({ session, documents, activeId, active, recent, recentWarning, canReopen, restoring, recoveryWarning, monitorWarning }) {
   const locale = useLocale();
@@ -128,6 +129,7 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
     onSuppress: () => update({ largeFileNoticeSuppressed: true }),
   });
   const { dialog, show, finish, decideClose } = useDialogs();
+  useLargeFileConfirmation(session, show);
   const split = useSplitEditors(session);
   const singleGroup = split.layout === 'single';
   const jsonPreview = useDocumentPreview(session);
@@ -150,7 +152,8 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
     onReplacementCompleted: notifications.replacementCompleted });
   const folderNavigation = useRef(null);
   const folderSearch = useFolderSearch({ workspaceStore: workspace.store, documentSession: session,
-    openResult: request => {
+    openResult: async request => {
+      if (!await comparison.prepareChange()) return;
       folderNavigation.current?.();
       return openFolderSearchDocument({ session, workspace: workspace.store, split, comparison, ...request,
         onReveal: (editor, model, selection) => folderSearch.store.revealHighlights(editor, model, selection, request.request) });
@@ -160,12 +163,12 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
   const externalHolder = useRef(null);
   const markdownRuntime = useRef({ blocked: false });
   const markdownPreview = useMarkdownPreview({ session, split,
-    enabled: jsonPreview.enabled && singleGroup && focus.mode === 'normal' && !comparison.comparison
+    enabled: singleGroup && jsonPreview.enabled && focus.mode === 'normal' && !comparison.comparison
       && documentPreviewKind(session.entries.get(session.activeId)) === 'markdown',
     getBlocked: () => markdownRuntime.current.blocked || !!externalHolder.current?.getSnapshot().busy,
     onClose: jsonPreview.controller.close, onCopied: notifications.store.copiedToClipboard });
   const htmlPreview = useHTMLPreview({ session, split,
-    enabled: jsonPreview.enabled && singleGroup && focus.mode === 'normal' && !comparison.comparison
+    enabled: singleGroup && jsonPreview.enabled && focus.mode === 'normal' && !comparison.comparison
       && documentPreviewKind(session.entries.get(session.activeId)) === 'html',
     onClose: jsonPreview.controller.close });
   const markdownInspection = useMarkdownInspection({ session, split,
@@ -173,7 +176,11 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
   const sqlPreview = useSQLTablePreview({ split });
   const markdownImages = useMarkdownImages({ session, split,
     getBlocked: () => markdownRuntime.current.editingBlocked || !!externalHolder.current?.getSnapshot().busy,
-    notify: notifications.store.notify });
+    notify: notifications.store.notify, show,
+    onConverted: target => {
+      if ((split.controller?.layout ?? split.layout) === 'single' && target.documentId === session.activeId
+        && !jsonPreview.controller.getSnapshot().enabled) jsonPreview.controller.toggle(target.documentId);
+    } });
   const ai = useAI({ session, split, show, notify: notifications.store.notify, platform: session.platform });
   const extensionRuntime = useRef({ blocked: true, writeBlocked: true, parts: [] });
   const historyHolder = useRef(null);
@@ -183,6 +190,7 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
     isExtensionProtected: () => extensionProtected(extensionRuntime.current.parts),
     services: { markdownImages: markdownImages.controller, runAction: (...args) => windowActions.current?.(...args),
       ai: ai?.controller, notify: notifications.store.notify, show, workspace: workspace.store, comparison,
+      comparisonBlocked: () => extensionRuntime.current.comparisonBlocked || !!externalHolder.current?.getSnapshot().busy,
       cancelNavigation: () => { folderNavigation.current?.(); folderSearch.store.cancelNavigation(); },
       noteWorkspaceWrite: result => historyHolder.current?.store.noteExecution(result) } });
   extensionRuntime.current.parts = extensions;
@@ -272,9 +280,16 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
         || replace.executing || replace.open || history.restoring || history.open
         || editorSearch.busy || editorSearch.open || scripts.isExternalBlocked();
     }, onError: reportError,
-    onDocumentOpening: () => { cancelPendingNavigation(); folderSearch.store.cancelNavigation(); },
+    onDocumentOpening: async () => {
+      if (!await comparison.prepareChange()) return false;
+      cancelPendingNavigation(); folderSearch.store.cancelNavigation(); return true;
+    },
     onDocumentOpened: () => { cancelPendingNavigation(); folderSearch.store.cancelNavigation(); comparison.close(); split.focus('primary'); },
-    openWorkspace: async id => { if (await workspace.store.openExternal(id)) update({ sidebar: true }); },
+    openWorkspace: async id => {
+      if (!await comparison.prepareChange()) return false;
+      if (await workspace.store.openExternal(id)) update({ sidebar: true });
+      return true;
+    },
     onNotice: (key, params) => notifications.store.notify(key, params, 'warning'),
   });
   externalHolder.current = external.controller;
@@ -293,14 +308,16 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
   markdownRuntime.current.inspectionBlocked = basePaused || markdownFormOpen || markdownFileBusy;
   // An extension's dialog may confirm its own captured target, while every
   // other file/dialog operation continues to block that confirmation.
-  extensionRuntime.current.blocked = actionBusy || external.busy || restoring || search.snapshot.busy || search.snapshot.open
+  extensionRuntime.current.comparisonBlocked = actionBusy || external.busy || restoring || search.snapshot.busy || search.snapshot.open
     || otherProtectedFileOperation || batchHistory.open || scriptSaveOpen || shareBusy || !!scripts.snapshot.preview
-    || scripts.snapshot.busy || folderReplace.open || modalBlocked || !!comparison.comparison || !!annotations.panel || !!annotations.menu;
+    || scripts.snapshot.busy || folderReplace.open || modalBlocked || !!annotations.panel || !!annotations.menu;
+  extensionRuntime.current.blocked = extensionRuntime.current.comparisonBlocked || !!comparison.comparison;
   const jsonTarget = session.entries.get(session.activeId);
-  const previewKind = structuredPreviewKind(jsonTarget);
-  const structureAvailable = singleGroup && focus.mode === 'normal' && !comparison.comparison && !!previewKind;
+  const previewKind = documentPreviewKind(jsonTarget);
+  const structureAvailable = singleGroup && focus.mode === 'normal' && !comparison.comparison && !!structuredPreviewKind(jsonTarget);
   const jsonToolsVisible = structureAvailable && isJSONPreviewEntry(jsonTarget);
-  const jsonPreviewVisible = structureAvailable && jsonPreview.enabled;
+  const jsonPreviewVisible = singleGroup && focus.mode === 'normal' && !comparison.comparison
+    && (structureAvailable || previewKind === 'csv' || previewKind === 'sql') && jsonPreview.enabled;
   const previewVisible = singleGroup && focus.mode === 'normal' && !comparison.comparison && jsonPreview.available && jsonPreview.enabled;
   const wasPaused = useRef(paused);
   const target = split.resolveTarget();
@@ -309,15 +326,6 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
   const visibleStatistics = focused && focusedStatistics?.documentId === focused.id ? focusedStatistics : { line: 1, column: 1 };
   useExternalChanges(session, busy || modalBlocked || !!scripts.snapshot.preview);
   useDesktopEvents(action, reportError);
-  useEffect(() => {
-    const keyboard = event => {
-      if (event.defaultPrevented || event.target.closest?.('dialog, input, textarea:not(.inputarea)')) return;
-      const command = editorGroupShortcut(event, navigator.platform);
-      if (command) { event.preventDefault(); event.stopPropagation(); void windowActions.current?.(command); }
-    };
-    window.addEventListener('keydown', keyboard, true);
-    return () => window.removeEventListener('keydown', keyboard, true);
-  }, []);
   useScriptNativeMenu({ platform: session.platform, library: scripts.library, locale,
     ready: !!active && !scriptBusy, running: scripts.snapshot.busy, onError: reportError });
   useFocusModeEscape(shell, focus.mode, busy || modalBlocked || search.snapshot.open || scripts.panel.open || !!scripts.snapshot.preview, focus.exit);
@@ -348,22 +356,14 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
 
   useEffect(() => {
     // Release builds carry the product name only; development builds say so.
-    const product = import.meta.env?.DEV ? `notePad++++ · ${t('app.development')}` : 'notePad++++';
-    desktop.setTitle(`${active?.dirty ? '● ' : ''}${active?.name ?? 'notePad++++'} — ${product}${titleSuffix ? ` · ${titleSuffix}` : ''}`).catch(reportError);
+    const product = import.meta.env?.DEV ? `${productName} · ${t('app.development')}` : productName;
+    desktop.setTitle(`${active?.dirty ? '● ' : ''}${active?.name ?? productName} — ${product}${titleSuffix ? ` · ${titleSuffix}` : ''}`).catch(reportError);
   }, [active?.name, active?.dirty, locale, titleSuffix]);
+  const toolbarCompact = toolbarIsCompact(appearance);
   useEffect(() => {
     document.documentElement.lang = locale;
-    desktop.setMenuLabels(nativeMenuLabels()).catch(reportError);
-  }, [locale]);
-  useEffect(() => {
-    const store = toolbarVisibilityStore();
-    let compact = store.getSnapshot().compact;
-    return store.subscribe(() => {
-      if (store.getSnapshot().compact === compact) return;
-      compact = store.getSnapshot().compact;
-      desktop.setMenuLabels(nativeMenuLabels()).catch(reportError);
-    });
-  }, []);
+    desktop.setMenuLabels(nativeMenuLabels(toolbarCompact)).catch(reportError);
+  }, [locale, toolbarCompact]);
   useEffect(() => {
     if (wasPaused.current && !paused && !document.activeElement?.closest('.workspace-tree, .folder-search-sidebar, .folder-search-results-panel, .folder-replace-preview, .script-panel')) split.focus();
     wasPaused.current = paused;
@@ -379,10 +379,10 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
       workspace={workspace} folderSearch={folderSearch} folderReplace={folderReplace} extensionSections={extensions.map(part => part.sidebar).filter(Boolean)} batchHistory={batchHistory} comparisonBaseline={workspaceComparison.baseline} activePath={active?.path} busy={busy || modalBlocked} onAction={action} />}
     <main className="main-area">
       <Toolbar onAction={action} busy={busy || modalBlocked} scriptBusy={scriptBusy} active={focused} primaryActive={active} documents={documents}
-        comparison={comparison.comparison} comparisonMode={comparison.mode} appearance={appearance} recent={recent} recentWarning={recentWarning} focusMode={focus.mode}
-        snippets={snippets} snippetTarget={target} scripts={scripts} previewAvailable={singleGroup && jsonPreview.available}
+        comparison={comparison.comparison} comparisonMode={comparison.mode} appearance={appearance} updateAppearance={update} recent={recent} recentWarning={recentWarning} focusMode={focus.mode}
+        snippets={snippets} snippetTarget={target} scripts={scripts} previewAvailable={singleGroup && jsonPreview.available} editorLayout={split.layout}
         previewEnabled={previewVisible} ai={ai} />
-      <TabBar documents={documents} activeId={activeId} layout={split.layout} onActivate={(id) => action('activate-tab', id)}
+      <TabBar documents={documents} activeId={activeId} onActivate={(id) => action('activate-tab', id)}
         onClose={(id) => action('close', id)} onNew={() => action('new')} busy={busy || modalBlocked}
         onMove={(id, index) => { const history = batchHistory.store.getSnapshot(); if (!markdownModal && !scriptSaveOpen && !folderReplace.store.getSnapshot().executing && !session.fileRenamePending && !history.open && !history.restoring) session.moveDocument(id, index); }} onAction={action} canReopen={canReopen}
         canPreview={id => !!primaryPreviewEntry(session, id)} previewActiveId={previewVisible ? activeId : null}
@@ -402,17 +402,18 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
         <button onClick={annotations.retry} disabled={annotations.saving || busy || modalBlocked}>{t('app.annotations_retry')}</button>
       </div>}
       {annotations.status && <div className="development-notice" role="status">{t(annotations.status)}</div>}
+      {active?.unloaded && <DeferredFileNotice key={activeId} session={session} active={active} reportError={reportError} />}
       <DiskChangeBanner document={focused} onAction={action} busy={busy || modalBlocked || !!focused?.saving} />
       <LargeFileNotice notice={largeFileNotice.notice} onDismiss={largeFileNotice.dismiss} onSuppress={largeFileNotice.suppress} />
-      <div className="document-content">
+      <div className="document-content preview-shell">
         <div className="document-editor-container" hidden={!!comparison.comparison}>
           <MarkdownPreviewArea state={markdownPreview} controller={markdownPreview.controller} busy={paused} fontSize={editorAppearance.fontSize}>
           <ImagePreviewArea entry={session.entries.get(activeId)} documentId={activeId} split={split} busy={paused}
             viewOnly={isViewOnlyImageEntry(session.entries.get(activeId))} onClose={() => action('preview-close')}
-            visible={singleGroup && focus.mode === 'normal' && !comparison.comparison && documentPreviewKind(session.entries.get(activeId)) === 'image'
-              && (jsonPreview.enabled || isViewOnlyImageEntry(session.entries.get(activeId)))}>
+            visible={focus.mode === 'normal' && !comparison.comparison && documentPreviewKind(session.entries.get(activeId)) === 'image'
+              && singleGroup && (jsonPreview.enabled || isViewOnlyImageEntry(session.entries.get(activeId)))}>
           <HTMLPreviewArea state={htmlPreview} controller={htmlPreview.controller} split={split} busy={paused}>
-          <StructuredPreviewArea session={session} split={split} enabled={jsonPreviewVisible} kind={previewKind} busy={paused}
+          <StructuredPreviewArea session={session} split={split} enabled={jsonPreviewVisible} kind={previewKind} locale={locale} notify={notifications.store.notify} busy={paused}
             onClose={() => action('preview-close')}>
           <SplitEditorArea session={session} active={active} split={split} appearance={editorAppearance} busy={editorPaused} onAction={action}
             annotationStore={annotations.store} onAnnotationMenu={annotations.openMenu}
@@ -422,7 +423,8 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
             }} />}
             {isSQLEntry(active && session.entries.get(activeId)) && !active.welcome && !comparison.comparison
               && <SQLToolsButton enabled={sqlPreview.enabled} onChange={sqlPreview.setEnabled} disabled={paused}
-                items={contributions('sqlToolItems').map(({ id, Icon, label }) => ({ id, Icon, label: label(), onSelect: () => action(id) }))} />}
+                items={[...(singleGroup ? [{ id: 'preview', label: t(previewVisible ? 'app.hide_preview' : 'app.preview'), onSelect: () => action('preview') }] : []),
+                  ...contributions('sqlToolItems').map(({ id, Icon, label }) => ({ id, Icon, label: label(), onSelect: () => action(id, activeId, { editorRole: 'primary' }) }))]} />}
             {jsonToolsVisible && <JSONToolsToolbar documentId={activeId} busy={paused}
               canFormat={isJSONFormattingModel(jsonTarget?.buffer) && !active?.saving && !active?.readOnlyInEditor
                 && !session.saves.has(activeId) && !session.diskReads.has(activeId)}
@@ -436,10 +438,11 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
           </ImagePreviewArea>
           </MarkdownPreviewArea>
         </div>
-        {comparison.comparison && <DocumentComparisonArea comparison={comparison.comparison} mode={comparison.mode}
-          session={session} split={split} controller={comparison} show={show} notify={notifications.store.notify}
-          onAction={action} appearance={editorAppearance} updateAppearance={update} workspace={workspace.store}
-          theme={appearance.theme} themePackId={appearance.themePackId} clipboardPlatform={session.platform} />}
+        {comparison.comparison && (extensions.map(part => part.comparisonView?.({ comparison: comparison.comparison,
+          mode: comparison.mode, appearance: editorAppearance, busy: busy || modalBlocked || !!annotations.panel || !!annotations.menu,
+          onAction: action })).find(Boolean)
+          ?? <DocumentComparisonArea comparison={comparison.comparison} mode={comparison.mode}
+            theme={appearance.theme} themePackId={appearance.themePackId} clipboardPlatform={session.platform} />)}
       </div>
       {focus.mode === 'normal' && <EditorSearchResults state={search.snapshot} actions={search.controller} />}
       {focus.mode === 'normal' && !search.snapshot.open && <ScriptReportPanel state={scripts.snapshot} actions={scripts.actions} />}

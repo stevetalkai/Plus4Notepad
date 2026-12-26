@@ -13,6 +13,8 @@ pub struct AutoSaveRequest {
     pub(super) text: String,
     pub(super) encoding: String,
     pub(super) version: String,
+    #[serde(default)]
+    pub(super) recovery: Option<super::live_drafts::RecoveryRevision>,
 }
 
 #[derive(Serialize)]
@@ -27,10 +29,21 @@ pub fn auto_save_document(
     window: WebviewWindow,
     state: State<'_, FileSessions>,
     snapshots: State<'_, FileSnapshots>,
+    session: State<'_, super::session_store::OpenTabsSession>,
     request: AutoSaveRequest,
 ) -> Result<AutoSaveResult, FileError> {
     check_window(&window)?;
-    auto_save(&state, &snapshots, request)
+    let mut session = session
+        .0
+        .lock()
+        .map_err(|_| FileError::new("state", "session unavailable"))?;
+    let recovery = request.recovery.clone();
+    super::live_drafts::validate_write(&session.epoch, recovery.as_ref())?;
+    let result = auto_save(&state, &snapshots, request)?;
+    session
+        .file_drafts
+        .note_saved(&result.document.id, recovery);
+    Ok(result)
 }
 
 pub(super) fn auto_save(

@@ -10,10 +10,11 @@ mod files;
 mod html_preview;
 mod markdown_images;
 mod markdown_preview;
+mod memory;
 mod menu;
 mod migration;
-mod renderer_recovery;
 pub mod scripts;
+mod webview_recovery;
 mod window_state;
 mod workspace;
 pub mod xml_validation;
@@ -21,6 +22,10 @@ use tauri::Manager;
 
 /// Types and helpers for apps that wrap this library and add native commands.
 pub mod api {
+    /// The wrapping executable supplies its own build stamp before `run`.
+    pub mod ai_provider_policy {
+        pub use crate::ai::provider_policy::set_build_timestamp;
+    }
     pub use crate::export::api as export;
     pub use crate::files::{decode_file_bytes, FileError};
     pub use crate::markdown_images::api as markdown_images;
@@ -37,6 +42,8 @@ pub mod api {
     pub use crate::workspace::trash_file;
     /// Document sessions and disk state, for features that write workspace files.
     pub mod files {
+        pub use crate::files::commands::save_registered_document;
+        pub use crate::files::snapshots::FileSnapshots;
         #[cfg(feature = "test-support")]
         pub use crate::files::{commands, snapshots};
         pub use crate::files::{
@@ -50,6 +57,7 @@ pub mod api {
     /// in the session through `WorkspaceExtension` and `Session::state`.
     pub mod workspace {
         pub use crate::workspace::commands::check_window;
+        pub use crate::workspace::comparison_preview::RegisteredComparison;
         pub use crate::workspace::replace_history_commands::backup_store;
         #[cfg(feature = "test-support")]
         pub use crate::workspace::replace_restore_test_support;
@@ -76,7 +84,7 @@ pub fn run(
     if let Some(code) = scripts::worker_entry() {
         std::process::exit(code);
     }
-    let builder = renderer_recovery::configure(tauri::Builder::default())
+    let builder = webview_recovery::configure(tauri::Builder::default())
         .manage(external_open::initial_queue())
         // Register first: later launches transfer their args/cwd to this queue.
         .plugin(tauri_plugin_single_instance::init(
@@ -169,7 +177,6 @@ pub fn run(
             }
         })
         .setup(|app| {
-            renderer_recovery::install(app)?;
             app.manage(workspace::search_commands::SearchFolder::default());
             app.manage(files::drafts::Drafts::new(
                 app.path().app_data_dir()?.join("document-drafts"),
@@ -228,6 +235,9 @@ pub fn run(
             // The main window starts hidden so the restored frame appears in place.
             window_state::restore_main(app);
             menu::install(app)?;
+            if let Some(window) = app.get_webview_window("main") {
+                webview_recovery::install(&window)?;
+            }
             if app
                 .state::<external_open::ExternalOpenFiles>()
                 .list()
@@ -250,8 +260,6 @@ pub fn run(
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            renderer_recovery::save_renderer_checkpoint,
-            renderer_recovery::take_renderer_recovery,
             markdown_preview::commands::prepare_markdown_preview_assets,
             markdown_preview::commands::authorize_markdown_preview_directory,
             markdown_preview::commands::release_markdown_preview_assets,
@@ -362,6 +370,7 @@ pub fn run(
             clipboard::commands::read_clipboard_text,
             clipboard::commands::write_clipboard_text,
             files::commands::open_documents,
+            memory::physical_memory_bytes,
             files::stream::read_document_range,
             files::drafts::begin_draft,
             files::drafts::append_draft,

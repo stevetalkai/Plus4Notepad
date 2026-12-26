@@ -8,7 +8,9 @@ for (const platform of ['MacIntel', 'Win32', 'Linux x86_64']) {
     test(`${platform}: ${id} native event and keyboard owner`, async () => {
       const f = await desktopEventsFixture(platform, true);
       try {
-        const handled = platform === 'MacIntel' && id === 'keyboard-shortcuts';
+        const handled = platform !== 'MacIntel' && browserGlobalIds.has(id)
+          || platform === 'MacIntel' && id === 'keyboard-shortcuts'
+          || id.startsWith('editor-layout-') || id === 'editor-group-next';
         assert.equal(f.press(eventForShortcut(bindingFor(binding, platform), platform)), handled ? 1 : 0);
         assert.deepEqual(f.calls, handled ? [id] : []);
         f.calls.length = 0; f.menu(id);

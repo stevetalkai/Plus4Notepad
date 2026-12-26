@@ -39,17 +39,21 @@ export function searchControllerFixture({ documents = [{ id: 'source', name: 'so
       onDidDispose(listener) { disposal.add(listener); return { dispose: () => disposal.delete(listener) }; },
     };
   };
-  const primary = makeEditor(), secondary = makeEditor();
+  const primary = makeEditor(), secondary = makeEditor(), tertiary = makeEditor(), quaternary = makeEditor();
   split.primaryEditor.current = primary; split.secondaryEditor.current = secondary;
+  split.tertiaryEditor.current = tertiary; split.quaternaryEditor.current = quaternary;
   const installModels = () => {
     primary.setModel(session.getBuffer(session.activeId));
     secondary.setModel(session.getBuffer(split.secondaryId));
+    tertiary.setModel(session.getBuffer(split.tertiaryId));
+    quaternary.setModel(session.getBuffer(split.quaternaryId));
   };
   installModels();
   split.connect();
   const unsubscribeModels = session.subscribe(installModels);
   const unsubscribeSplit = split.subscribe(() => { installModels(); controller?.reconcile(); });
   controller = new EditorSearchController({ session, getTarget: split.resolveTarget,
+    getGroupCount: () => split.visibleRoles().length,
     getBlocked: () => state.blocked, storage, captureInputFocus, onReplacementCompleted,
     onExtracted(id) { extracted.push(id); split.focus('primary'); },
     engineFactory(editor, callback, options) {
@@ -63,7 +67,7 @@ export function searchControllerFixture({ documents = [{ id: 'source', name: 'so
     } });
   controller.connect();
   return {
-    session, split, primary, secondary, controller, state, storage, clipboardWrites, engines, extracted, timers, frames,
+    session, split, primary, secondary, tertiary, quaternary, controller, state, storage, clipboardWrites, engines, extracted, timers, frames,
     get entry() { return session.entries.get(documents[0].id); },
     get model() { return session.getBuffer(documents[0].id); },
     open(query = 'a', replaceText = 'X') { controller.openSearch(); controller.setQuery(query); controller.setReplaceText(replaceText); },

@@ -241,6 +241,31 @@ fn cancelling_after_backup_writes_nothing_and_finishes_the_record() {
 }
 
 #[test]
+fn batch_writes_follow_the_confirmed_natural_preview_order() {
+    for files in [["item10.txt", "item2.txt"], ["item2.txt", "item10.txt"]] {
+        let f = Fixture::new();
+        for name in files {
+            f.write(name, b"hit");
+        }
+        let info = f.start("done");
+        f.complete(&info);
+        let preview = f.state.replace_preview_page(f.session(&info)).unwrap();
+        assert_eq!(preview.files.len(), 2);
+        assert_eq!(preview.files[0].relative_path, "item2.txt");
+        let result = f.execute(&info, |stage| {
+            if stage == ExecutionStage::AfterFile(0) {
+                f.state.cancel_replace_preview(f.session(&info)).unwrap();
+            }
+        });
+        assert!(result.cancelled && result.history_saved);
+        assert_eq!(result.written_files.len(), 1);
+        assert_eq!(result.written_files[0].id, preview.files[0].id);
+        assert_eq!(fs::read(f.path("item2.txt")).unwrap(), b"done");
+        assert_eq!(fs::read(f.path("item10.txt")).unwrap(), b"hit");
+    }
+}
+
+#[test]
 fn cancelling_after_first_write_keeps_real_partial_results_and_all_backups() {
     let f = Fixture::new();
     f.write("one.txt", b"hit");

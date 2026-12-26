@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { productName } from '../branding.js';
 import { Command, AlertCircle, X } from 'lucide-react';
 import { t } from '../i18n/zh-Hans.js';
 import { RecentFileList } from './RecentFiles.jsx';
@@ -66,7 +67,7 @@ function BasicDialog({ dialog, finish }) {
     {type === 'recent' && <RecentFileList recent={dialog.recent} warning={dialog.warning}
       onOpen={finish} onClear={() => finish('clear')} />}
     {type === 'error' && <p className="error-detail">{dialog.message}</p>}
-    {type === 'about' && <><div className="about-name">notePad++++</div><p>{t('app.about_detail')}</p></>}
+    {type === 'about' && <><div className="about-name">{productName}</div><p>{t('app.about_detail')}</p></>}
     {type === 'commands' && <CommandList commands={dialog.getCommands()} finish={finish} />}
     {type !== 'commands' && <div className="dialog-actions">
       {type === 'close' || batch ? <>

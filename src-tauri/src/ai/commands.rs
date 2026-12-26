@@ -2,9 +2,10 @@
 // whether one is saved and where. Requests carry an id so they can be
 // cancelled; each operation adds its own overall timeout (50 or 60 s).
 use super::{
-    catalog::{Provider, KNOWN},
+    catalog::Provider,
     client::{self, Configuration},
     errors::{AiError, AiFailure},
+    provider_policy::ProviderPolicy,
     settings::{AiSettingsStore, KeyStorage},
 };
 use serde::{Deserialize, Serialize};
@@ -71,12 +72,14 @@ pub struct AiSettingsView {
     provider: Provider,
     recommended_models: &'static [&'static str],
     known_providers: Vec<ProviderInfo>,
+    provider_policy: ProviderPolicy,
 }
 
 fn view(state: &AiState) -> AiSettingsView {
     let settings = state.store.settings();
     let (has_key, key_storage) = state.store.key_status();
     let provider = Provider::detect(&settings.base_url);
+    let provider_policy = ProviderPolicy::current();
     AiSettingsView {
         base_url: settings.base_url,
         model: settings.model,
@@ -85,7 +88,8 @@ fn view(state: &AiState) -> AiSettingsView {
         key_storage,
         provider,
         recommended_models: provider.recommended_models(),
-        known_providers: KNOWN
+        known_providers: provider_policy
+            .providers()
             .iter()
             .map(|provider| ProviderInfo {
                 id: *provider,
@@ -93,6 +97,7 @@ fn view(state: &AiState) -> AiSettingsView {
                 models: provider.recommended_models(),
             })
             .collect(),
+        provider_policy,
     }
 }
 
@@ -155,7 +160,10 @@ pub fn save_ai_api_key(
         }
         .into());
     }
-    state.store.set_key(&request.key);
+    state
+        .store
+        .set_key(&request.key)
+        .map_err(|detail| AiError::Storage { detail })?;
     Ok(view(&state))
 }
 

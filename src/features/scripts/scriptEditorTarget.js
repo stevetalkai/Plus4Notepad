@@ -1,11 +1,12 @@
-// Resolve the role captured for a script, never whichever pane later has focus.
+import { EDITOR_ROLES } from '../split/editorGroups.js';
+
+// Start in the focused group; rechecking a captured run keeps its original role.
 export function scriptEditorTarget(session, split, role) {
-  const controller = split.controller ?? split;
-  if (!role) return split.resolveTarget?.() ?? controller.resolveTarget?.() ?? scriptEditorTarget(session, split, 'primary');
-  const external = controller.commandTargetProvider?.(role);
-  if (external?.role === role) return external;
-  const documentId = controller.documentForRole?.(role) ?? (role === 'primary' ? session.activeId : controller.getSnapshot()[`${role}Id`]);
-  const editor = (split[`${role}Editor`] ?? controller.reference?.(role))?.current;
+  const state = split.controller?.getSnapshot() ?? split;
+  role ??= state.focusedRole ?? 'primary';
+  if (!EDITOR_ROLES.includes(role)) return null;
+  const documentId = role === 'primary' ? session.activeId : state[`${role}Id`];
+  const editor = split[`${role}Editor`]?.current ?? null;
   const model = session.entries.get(documentId)?.buffer ?? null;
   return { documentId, editor, model, role };
 }

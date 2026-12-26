@@ -188,6 +188,10 @@ fn superseded_scan_cannot_publish_old_membership() {
     assert_eq!(controller.snapshot().unwrap().indexed_count, 1);
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn root_replacement_keeps_old_catalog_and_reports_warning_without_scanning_new_root() {
     let fixture = Fixture::new();
@@ -212,6 +216,10 @@ fn root_replacement_keeps_old_catalog_and_reports_warning_without_scanning_new_r
     assert_eq!(events.lock().unwrap().len(), count);
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn canceled_worker_cannot_modify_shared_state_or_warning_after_restart() {
     let fixture = Fixture::new();

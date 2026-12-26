@@ -8,6 +8,7 @@ import * as jsxRuntime from 'react/jsx-runtime';
 import { editorCommands } from '../editor/commandCatalog.js';
 import * as toolbarItems from '../toolbar/toolbarItems.js';
 import { t } from '../../i18n/zh-Hans.js';
+import * as toolbarVisibility from '../toolbar/toolbarVisibility.js';
 
 // Render the real toolbar without starting another application or touching
 // the user's open documents. Child menus/icons do not affect this button.
@@ -18,12 +19,10 @@ const placeholder = new Proxy({}, { get: () => () => null });
 vm.runInNewContext(compiled.code, {
   module, exports: module.exports, require(specifier) {
     if (specifier === 'react') return { ...React, useSyncExternalStore: (_, getSnapshot) => getSnapshot() };
-    if (specifier === '../features/toolbar/ToolbarVisibilityStore.js') return { toolbarVisibilityStore: () => ({
-      subscribe: () => () => {}, getSnapshot: () => ({}), isVisible: () => true,
-    }) };
     if (specifier === 'react/jsx-runtime') return jsxRuntime;
     if (specifier === '../features/toolbar/toolbarItems.js') return toolbarItems;
     if (specifier === '../i18n/zh-Hans.js') return { t };
+    if (specifier === '../features/toolbar/toolbarVisibility.js') return toolbarVisibility;
     return placeholder;
   },
 });

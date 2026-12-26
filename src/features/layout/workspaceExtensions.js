@@ -28,6 +28,9 @@ import { contributions } from '../../extensions.js';
 //   statusItems      elements shown in the status bar after the path, e.g. a badge
 //   jsonTools        { render({ disabled }), close() }: a section of the JSON tools panel
 //   editorControls   ({ structureAvailable, previewKind }) => controls over the editor
+//   comparisonView   props => element replacing the standard comparison, or null
+//                    for its fallback; services.comparisonBlocked() excludes the
+//                    comparison itself from the usual protected-work checks
 //   markdownActions  { [block action id]: handler }; the block menu shows an action
 //                    such as image.uploadLocal only when some handler exists
 //   markdownImageEditTools  [({ edit, busy }) => element] in the image edit dialog

@@ -1,3 +1,7 @@
+import { findDocumentMatches } from './documentSearchIndex.js';
+import { replaceIndexedMatches } from './documentReplaceAll.js';
+import { documentReplacement } from "./searchReplacement.js";
+import { buildSearchRow, RESULT_ROWS } from "./searchResultRow.js";
 import { createStreamedSearchSession } from './streamed/streamedSearchSession.js';
 // Migrated from main de52d6964f6fe4254d6d852ae4e07829a6ee6ac0, WebApp/src/searchEngine.js.
 import { isMultiKeywordMode, containsAllTokens, findMultiKeywordLineMatch, findMultiKeywordParagraphMatch, findMultiKeywordHighlightRanges, splitParagraphs } from "./multiKeywordSearch.js";
@@ -19,7 +23,6 @@ function areRangesEqual(left, right) {
 }
 
 export function createSearchEngine(editor, postToNative, options = {}) {
-  const MAX_MATCH_ROWS = 2000;
   const REPLACE_ALL_BATCH_SIZE = 250;
   const PREVIEW_DEBOUNCE_MS = Number.isFinite(options.previewDebounceMs)
     ? Math.max(0, options.previewDebounceMs)
@@ -180,43 +183,6 @@ export function createSearchEngine(editor, postToNative, options = {}) {
     return flags;
   };
 
-  const resolveReplacementText = (matchedText, config, options = {}) => {
-    if (!config.isRegex || !config.usesRegexReplacement) {
-      return config.replaceText;
-    }
-
-    let regex = options.precompiledRegex;
-    if (!regex) {
-      try {
-        regex = new RegExp(
-          config.query,
-          buildRegexFlags(config.matchCase, options.global === true)
-        );
-      } catch (error) {
-        emitError(error instanceof Error ? error.message : String(error));
-        return null;
-      }
-    }
-    return matchedText.replace(regex, config.replaceText);
-  };
-
-  /// Compile the replacement regex once per replaceAll batch to avoid O(n) RegExp
-  /// allocations across thousands of matches in large files.
-  const buildReplacementRegex = (config, options = {}) => {
-    if (!config.isRegex || !config.usesRegexReplacement) {
-      return null;
-    }
-    try {
-      return new RegExp(
-        config.query,
-        buildRegexFlags(config.matchCase, options.global === true)
-      );
-    } catch (error) {
-      emitError(error instanceof Error ? error.message : String(error));
-      return null;
-    }
-  };
-
   const findMatches = (model, config) => {
     if (config.mode === "multiKeywordLine") {
       const matches = [];
@@ -285,17 +251,7 @@ export function createSearchEngine(editor, postToNative, options = {}) {
 
     try {
       if (config.isRegex) new RegExp(config.query, buildRegexFlags(config.matchCase));
-      return model.findMatches(
-        config.query,
-        false,
-        config.isRegex,
-        config.matchCase,
-        null,
-        false,
-        // Monaco defaults to 999; totals/replacement must cover all matches,
-        // independently of the 2000 displayed result rows retained from main.
-        Number.MAX_SAFE_INTEGER
-      );
+      return findDocumentMatches(model, config);
     } catch (error) {
       emitError(error instanceof Error ? error.message : String(error));
       return null;
@@ -307,6 +263,7 @@ export function createSearchEngine(editor, postToNative, options = {}) {
     if (!selection) {
       return -1;
     }
+    if (matches.indexOfSelection) return matches.indexOfSelection(selection);
     return matches.findIndex((match) => areRangesEqual(match.range, selection));
   };
 
@@ -324,38 +281,19 @@ export function createSearchEngine(editor, postToNative, options = {}) {
       return;
     }
 
-    const targetRange = matches[index].range;
+    const match = matches.at(index);
+    const targetRange = match.range;
     notifySearchSelection();
     if (!lifecycle.isCurrent(actionTarget)) return;
     editor.setSelection(targetRange);
     if (!lifecycle.isCurrent(actionTarget)) return;
     editor.revealRangeInCenter(targetRange);
-    applyDecorationsForMatch(model, config, matches[index]);
+    applyDecorationsForMatch(model, config, match);
   };
 
   const buildMatchRows = (model, matches) => {
-    return matches.slice(0, MAX_MATCH_ROWS).map((match, index) => {
-      const range = match.range;
-      const lineNumber = range.startLineNumber;
-      const lineText = model.getLineContent(lineNumber) || "";
-      const startColumn = Math.max(1, Number(range.startColumn) || 1);
-      let endColumn = Number(range.endColumn) || startColumn + 1;
-      if (range.endLineNumber !== lineNumber) {
-        const selectedText = model.getValueInRange(range);
-        endColumn = startColumn + Math.max(1, selectedText.length);
-      }
-      if (endColumn <= startColumn) {
-        endColumn = startColumn + 1;
-      }
-
-      return {
-        id: `${lineNumber}:${startColumn}-${endColumn}:${index}`,
-        lineNumber,
-        startColumn,
-        endColumn,
-        lineText
-      };
-    });
+    const visible = Array.isArray(matches) ? matches.slice(0, RESULT_ROWS) : matches.firstMatches(RESULT_ROWS);
+    return visible.map(({ range }, index) => buildSearchRow(model, range, index));
   };
 
   const runPreview = (config, target = null) => {
@@ -387,7 +325,7 @@ export function createSearchEngine(editor, postToNative, options = {}) {
       currentIndex = 0;
       revealByIndex(model, matches, currentIndex, config);
     } else {
-      applyDecorationsForMatch(model, config, matches[currentIndex]);
+      applyDecorationsForMatch(model, config, matches.at(currentIndex));
     }
 
     emitResult("preview", matches.length, currentIndex + 1, 0);
@@ -522,9 +460,8 @@ export function createSearchEngine(editor, postToNative, options = {}) {
 
     const currentIndex = matchIndexFromSelection(matches);
     const targetIndex = currentIndex < 0 ? 0 : currentIndex;
-    const target = matches[targetIndex];
-    const targetText = model.getValueInRange(target.range);
-    const replacementText = resolveReplacementText(targetText, config, { global: true });
+    const target = matches.at(targetIndex);
+    const replacementText = documentReplacement(model, config, emitError)(target.range);
     if (replacementText === null) {
       return;
     }
@@ -584,19 +521,26 @@ export function createSearchEngine(editor, postToNative, options = {}) {
       return empty;
     }
 
-    const precompiledRegex = buildReplacementRegex(config, { global: true });
-    if (config.isRegex && config.usesRegexReplacement && precompiledRegex === null) {
-      return empty;
-    }
-
-    const edits = [];
-    for (const match of matches.slice().reverse()) {
-      const targetText = model.getValueInRange(match.range);
-      const replacementText = resolveReplacementText(targetText, config, {
-        global: true,
-        precompiledRegex
+    const replace = documentReplacement(model, config, emitError);
+    if (!Array.isArray(matches)) {
+      let written = false;
+      const current = lifecycle.edit(actionTarget, () => {
+        written = replaceIndexedMatches(model, matches, replace, emitError);
       });
+      if (!written) return empty;
+      if (current) emitResult("replaceAll", 0, 0, matches.length);
+      return { replacedCount: matches.length, cancelled: !current };
+    }
+    const edits = [];
+    let length = model.getValueLength();
+    for (const match of matches.slice().reverse()) {
+      const replacementText = replace(match.range);
       if (replacementText === null) {
+        return empty;
+      }
+      length += replacementText.length - model.getValueLengthInRange(match.range);
+      if (length > 256 * 1024 * 1024) {
+        emitError({ localizationKey: "app.search.replacement_too_large" });
         return empty;
       }
       edits.push({ range: match.range, text: replacementText });
@@ -641,7 +585,7 @@ export function createSearchEngine(editor, postToNative, options = {}) {
     emitResult("collect", matches.length, currentIndex, 0);
 
     const rows = buildMatchRows(model, matches);
-    emitMatchRows(matches.length, matches.length > MAX_MATCH_ROWS, rows);
+    emitMatchRows(matches.length, matches.length > RESULT_ROWS, rows);
   };
 
   const reveal = (request = {}) => {
@@ -690,7 +634,7 @@ export function createSearchEngine(editor, postToNative, options = {}) {
   };
 
   const streamedSession = createStreamedSearchSession({
-    editor, postToNative, emitError, resolveReplacementText, buildReplacementRegex,
+    editor, postToNative, emitError,
     matchMultiKeywordLine: findMultiKeywordLineMatch,
     revealRange(model, config, range) {
       if (!range) { clearMultiKeywordDecorations(); return; }

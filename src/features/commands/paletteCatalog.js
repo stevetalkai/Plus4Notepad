@@ -1,15 +1,10 @@
 import { commandLabel, editorCommands } from '../editor/commandCatalog.js';
 import { t } from '../../i18n/zh-Hans.js';
 import { isJSONFormattingModel } from '../jsonFormatting/JSONFormatting.js';
-import { isStructuredPreviewEntry } from '../structuredPreview/previewTarget.js';
+import { documentPreviewKind } from '../preview/previewTarget.js';
 import { buildAIPaletteCommands } from '../ai/aiPaletteCommands.js';
 
 const keys = {
-  'layout-single': ['editor_layout_single', 'view', 'layout single group'],
-  'layout-columns': ['editor_layout_columns', 'view', 'layout columns groups'],
-  'layout-rows': ['editor_layout_rows', 'view', 'layout rows groups'],
-  'layout-grid': ['editor_layout_grid', 'view', 'layout grid four groups'],
-  'move-tab-next-group': ['move_tab_to_next_group', 'view', 'move tab next group'],
   'toolbar-compact': ['toolbar.compact.enable', 'view', 'toolbar compact restore buttons'],
   new: ['new_tab', 'file', 'new tab empty document'], open: ['open_file', 'file', 'open file'],
   'open-folder': ['open_folder', 'file', 'folder workspace directory open'],
@@ -38,6 +33,11 @@ const keys = {
   preview: ['preview', 'view', 'json jsonc json5 yaml yml preview structure'],
   'split-open': ['split_open', 'view', 'split secondary open'], 'split-close': ['split_close', 'view', 'split secondary close'],
   'split-swap': ['split_swap', 'view', 'split swap'], 'compare-secondary': ['split_compare', 'view', 'diff compare secondary'],
+  'editor-layout-single': ['editor_layout_single', 'view', 'layout single group'],
+  'editor-layout-columns': ['editor_layout_columns', 'view', 'layout columns groups'],
+  'editor-layout-rows': ['editor_layout_rows', 'view', 'layout rows groups'],
+  'editor-layout-grid': ['editor_layout_grid', 'view', 'layout grid four groups'],
+  'editor-group-next': ['move_tab_to_next_group', 'view', 'layout group next move'],
   'normal-mode': ['normal_mode', 'view', 'normal focus'], 'zen-mode': ['zen_mode', 'view', 'zen focus distraction fullscreen'],
   'minimal-mode': ['minimal_mode', 'view', 'minimal plain note focus background font'],
   'toggle-bookmark': ['toggle_bookmark', 'bookmarks', 'bookmark mark line'],
@@ -56,8 +56,7 @@ const details = { new: 'new_tab', save: 'save_file', close: 'close_current_tab',
   'next-bookmark': 'next_bookmark', 'previous-bookmark': 'previous_bookmark', 'clear-bookmarks': 'clear_all_bookmarks',
   settings: 'open_settings', 'goto-line': 'go_to_line', 'goto-symbol': 'go_to_symbol' };
 const globalIds = new Set(['new', 'open', 'recent', 'sidebar', 'keyboard-shortcuts', 'settings', 'about', 'snippets-settings',
-  'layout-single', 'layout-columns', 'layout-rows', 'layout-grid',
-  'toolbar-compact',
+  'editor-layout-single', 'editor-layout-columns', 'editor-layout-rows', 'editor-layout-grid', 'toolbar-compact',
   'normal-mode', 'zen-mode', 'minimal-mode', 'open-folder', 'close-workspace', 'refresh-workspace',
   'workspace-records', 'toggle-workspace-favorite', 'clear-recent-workspaces', 'workspace-locator',
   'workspace-create-file', 'import-mac-data',
@@ -95,7 +94,7 @@ export function buildPaletteCommands({ session, split, target, comparison, short
       else if (id === 'compare-saved' && !entry.metadata.dirty) reason = t('app.palette_no_unsaved_changes');
       else if (id === 'preview' && split.layout && split.layout !== 'single') reason = t('app.preview_unavailable_in_editor_groups');
       else if (id === 'preview' && comparison) reason = t('app.palette_close_comparison');
-      else if (id === 'preview' && !isStructuredPreviewEntry(entry)) reason = t('app.preview_unsupported_hint');
+      else if (id === 'preview' && !documentPreviewKind(entry)) reason = t('app.preview_unsupported_hint');
       else if (['bookmarks', 'toggle-bookmark', 'next-bookmark', 'previous-bookmark', 'clear-bookmarks', 'minimap'].includes(id)
         && (comparison || !ready)) reason = t(comparison ? 'app.palette_close_comparison' : 'app.palette_editor_required');
     }
@@ -126,5 +125,5 @@ export function buildPaletteCommands({ session, split, target, comparison, short
       subtitle: details[command.id] ? t(`app.palette_detail_${details[command.id]}`) : '' };
   });
   return [...editorRows, ...['file', 'view', 'bookmarks', 'settings'].flatMap(group => commands.filter(command => command.group === group)),
-    ...buildAIPaletteCommands(session, t, target.documentId)];
+    ...buildAIPaletteCommands(session, t, target)];
 }

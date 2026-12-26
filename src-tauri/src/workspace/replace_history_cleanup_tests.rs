@@ -1,6 +1,6 @@
 // Real interrupted deletion and identity-substitution regressions. All source
 // files remain small and are never changed by the cleanup implementation.
-use super::{checksum, commit, intent, setup};
+use super::{assert_removed, checksum, commit, intent, setup};
 use crate::{
     files::FileError,
     workspace::{
@@ -91,7 +91,7 @@ fn cancellation_after_unlink_before_progress_restarts_from_saved_removing_intent
             .unwrap()
             .relative,
     );
-    assert!(!backup.exists());
+    assert_removed(&backup);
     let directory = run.directory.clone();
     drop(run);
     let result = store
@@ -99,7 +99,7 @@ fn cancellation_after_unlink_before_progress_restarts_from_saved_removing_intent
         .unwrap();
     assert_eq!(result.pruned_runs, 1);
     assert!(result.warnings.is_empty());
-    assert!(!directory.exists());
+    assert_removed(&directory);
     assert_eq!(
         fs::read(plan.scope.root_path.join("file.txt")).unwrap(),
         b"a"
@@ -131,7 +131,7 @@ fn io_after_unlink_before_progress_restarts_without_adopting_arbitrary_missing()
         .unwrap();
     assert_eq!(result.pruned_runs, 1);
     assert!(result.warnings.is_empty());
-    assert!(!directory.exists());
+    assert_removed(&directory);
 }
 
 #[test]
@@ -240,14 +240,14 @@ fn canceled_empty_files_directory_removal_is_resumable_from_saved_directory_inte
         run.record.cleanup_intent.as_ref().unwrap().directory_state,
         CleanupState::Removing
     );
-    assert!(!run.directory.join("files").exists());
+    assert_removed(&run.directory.join("files"));
     let directory = run.directory.clone();
     drop(run);
     let result = store
         .clear_history(&plan.scope, &AtomicBool::new(false))
         .unwrap();
     assert_eq!(result.pruned_runs, 1);
-    assert!(!directory.exists());
+    assert_removed(&directory);
 }
 
 #[test]
@@ -284,8 +284,8 @@ fn final_marker_recovers_missing_manifest_and_exact_empty_run_directory() {
             .unwrap();
         assert_eq!(result.pruned_runs, 1);
         assert!(result.warnings.is_empty());
-        assert!(!directory.exists());
-        assert!(!store.path.join(marker).exists());
+        assert_removed(&directory);
+        assert_removed(&store.path.join(marker));
     }
 }
 
@@ -457,14 +457,14 @@ fn real_manifest_permission_error_after_unlink_can_resume_saved_intent() {
             .unwrap()
             .relative,
     );
-    assert!(!backup.exists());
+    assert_removed(&backup);
     drop(run);
     let result = store
         .clear_history(&plan.scope, &AtomicBool::new(false))
         .unwrap();
     assert_eq!(result.pruned_runs, 1);
     assert!(result.warnings.is_empty());
-    assert!(!directory.exists());
+    assert_removed(&directory);
 }
 
 #[test]

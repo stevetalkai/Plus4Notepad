@@ -8,6 +8,118 @@ use std::fs;
 fn request(value: serde_json::Value) -> SessionRequest {
     serde_json::from_value(value).unwrap()
 }
+
+#[test]
+fn renderer_reload_restores_comparison_and_omitted_updates_keep_it_but_clear_and_release_remove_it()
+{
+    use super::session_commands::{forget_live_document, save_current_session};
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let state = FileSessions::default();
+    let path = dir.path().join("comparison.json");
+    let mut store = SessionStore::load(path.clone());
+    let initial = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    let items = json!([{ "kind":"untitled","id":"a","name":"A","text":"latest","savedText":"baseline","encoding":"utf-8","eol":"LF","pinned":false }]);
+    let view = json!({"original":{"kind":"document","id":"a","name":"A"},
+        "modified":{"kind":"reference","name":"Clipboard","text":"private reference"},"fileName":"A","mode":"inline"});
+    save_current_session(
+        &state,
+        &mut store,
+        request(json!({"epoch":initial["epoch"],"items":items,"comparison":{"value":view}})),
+    )
+    .unwrap();
+    assert!(!fs::read_to_string(&path)
+        .unwrap()
+        .contains("private reference"));
+    let first = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert_eq!(first["comparison"], view);
+    save_current_session(
+        &state,
+        &mut store,
+        request(json!({"epoch":first["epoch"],"items":items})),
+    )
+    .unwrap();
+    let second = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert_eq!(second["comparison"], view);
+    save_current_session(
+        &state,
+        &mut store,
+        request(json!({"epoch":second["epoch"],"items":items,"comparison":{"value":null}})),
+    )
+    .unwrap();
+    let cleared = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert!(cleared["comparison"].is_null());
+    save_current_session(
+        &state,
+        &mut store,
+        request(json!({"epoch":cleared["epoch"],"items":items,"comparison":{"value":view}})),
+    )
+    .unwrap();
+    forget_live_document(&mut store, "a");
+    assert!(
+        serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap()["comparison"].is_null()
+    );
+    assert!(serde_json::to_value(
+        restore(&FileSessions::default(), &mut SessionStore::load(path)).unwrap()
+    )
+    .unwrap()["comparison"]
+        .is_null());
+}
+
+#[test]
+fn renderer_reload_retains_group_mapping_and_focus_but_removal_drops_released_references() {
+    use super::session_commands::{forget_live_document, save_current_session};
+    let dir = tempfile::tempdir().unwrap();
+    let state = FileSessions::default();
+    let mut store = SessionStore::load(dir.path().join("groups.json"));
+    let initial = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    let groups = serde_json::json!({"layout":"grid","documentIds":["a","b","a"],"focusedGroup":4});
+    save_current_session(&state, &mut store, request(serde_json::json!({
+        "epoch":initial["epoch"],"activeId":"a","editorGroups":groups,"items":[
+            {"kind":"untitled","id":"a","name":"A","text":"body A","savedText":"","encoding":"utf-8","eol":"LF","pinned":false},
+            {"kind":"untitled","id":"b","name":"B","text":"body B","savedText":"","encoding":"utf-8","eol":"LF","pinned":false}
+        ]
+    }))).unwrap();
+    let first = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    let second = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert_eq!(first["editorGroups"], groups);
+    assert_eq!(second["editorGroups"], groups);
+    assert_ne!(first["epoch"], second["epoch"]);
+    forget_live_document(&mut store, "a");
+    let removed = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert_eq!(
+        removed["editorGroups"],
+        serde_json::json!({"layout":"grid","documentIds":[null,"b",null],"focusedGroup":1})
+    );
+    assert_eq!(removed["documents"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn group_capture_rejects_unknown_private_hidden_and_empty_focused_targets() {
+    let state = FileSessions::default();
+    let item = serde_json::json!({"kind":"untitled","id":"a","name":"A","text":"body","savedText":"","encoding":"utf-8","eol":"LF","pinned":false});
+    for groups in [
+        serde_json::json!({"layout":"grid","documentIds":["private-comparison",null,null],"focusedGroup":1}),
+        serde_json::json!({"layout":"rows","documentIds":[null,null,"a"],"focusedGroup":1}),
+        serde_json::json!({"layout":"single","documentIds":[null,null,null],"focusedGroup":2}),
+        serde_json::json!({"layout":"grid","documentIds":[null,null,null],"focusedGroup":4}),
+    ] {
+        assert!(capture(
+            &state,
+            request(serde_json::json!({"items":[item],"editorGroups":groups}))
+        )
+        .is_err());
+    }
+    for groups in [
+        serde_json::json!({"layout":"unknown","documentIds":[null,null,null],"focusedGroup":1}),
+        serde_json::json!({"layout":"grid","documentIds":[null],"focusedGroup":1}),
+    ] {
+        assert!(serde_json::from_value::<SessionRequest>(
+            serde_json::json!({"items":[item],"editorGroups":groups})
+        )
+        .is_err());
+    }
+}
 fn draft(name: &str, text: &str) -> StoredTab {
     StoredTab::Untitled {
         name: name.into(),
@@ -48,7 +160,88 @@ fn disk_restart_restores_current_bytes_draft_baseline_order_pin_and_main_active_
     assert_eq!(result["documents"][1]["encoding"], "gbk");
     assert_eq!(result["activeId"], result["documents"][1]["id"]);
     assert_eq!(fresh_state.0.lock().unwrap().len(), 1);
-    assert!(restore(&fresh_state, &mut restarted).is_err());
+    let again = serde_json::to_value(restore(&fresh_state, &mut restarted).unwrap()).unwrap();
+    assert_eq!(again["documents"], result["documents"]);
+    assert_ne!(again["epoch"], result["epoch"]);
+}
+
+#[test]
+fn renderer_reload_reuses_visible_file_ids_and_latest_untitled_drafts_but_excludes_private_handles()
+{
+    use super::session_commands::save_current_session;
+    let dir = tempfile::tempdir().unwrap();
+    let state = FileSessions::default();
+    let mut store = SessionStore::load(dir.path().join("tabs.json"));
+    let initial = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    for id in ["visible", "private-comparison"] {
+        let path = dir.path().join(format!("{id}.txt"));
+        fs::write(&path, id).unwrap();
+        let (record, _) = storage::read_document(&path, None).unwrap();
+        state.0.lock().unwrap().insert(id.into(), record);
+    }
+    save_current_session(&state, &mut store, request(serde_json::json!({
+        "epoch": initial["epoch"], "activeId":"draft", "items":[
+            {"kind":"file","id":"visible","name":"visible.txt","pinned":true},
+            {"kind":"untitled","id":"draft","name":"Untitled-1","text":"newest draft\r\n","savedText":"baseline","encoding":"utf-8","eol":"CRLF","pinned":false}
+        ]
+    }))).unwrap();
+    let reloaded = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert_eq!(reloaded["documents"].as_array().unwrap().len(), 2);
+    assert_eq!(reloaded["documents"][0]["id"], "visible");
+    assert_eq!(reloaded["documents"][0]["text"], "visible");
+    assert_eq!(reloaded["documents"][0]["pinned"], true);
+    assert_eq!(reloaded["documents"][1]["text"], "newest draft\r\n");
+    assert_eq!(reloaded["documents"][1]["savedText"], "baseline");
+    assert_eq!(reloaded["activeId"], "draft");
+    assert_eq!(state.0.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn stale_renderer_session_writes_cannot_replace_a_recovered_session_or_its_disk_record() {
+    use super::session_commands::save_current_session;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tabs.json");
+    let state = FileSessions::default();
+    let mut store = SessionStore::load(path.clone());
+    let first = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    let capture = |epoch| {
+        request(
+            serde_json::json!({"epoch":epoch,"activeId":"draft","items":[
+                {"kind":"untitled","id":"draft","name":"draft","text":"keep me","savedText":"","encoding":"utf-8","eol":"LF","pinned":false}
+            ]}),
+        )
+    };
+    save_current_session(&state, &mut store, capture(first["epoch"].clone())).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let next = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert_ne!(next["epoch"], first["epoch"]);
+    assert_eq!(
+        save_current_session(&state, &mut store, capture(first["epoch"].clone()))
+            .unwrap_err()
+            .code,
+        "documentChanged"
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(
+        serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap()["documents"][0]["text"],
+        "keep me"
+    );
+}
+
+#[test]
+fn a_closed_untitled_tab_is_not_resurrected_before_the_next_persistence_debounce() {
+    use super::session_commands::{forget_live_document, save_current_session};
+    let dir = tempfile::tempdir().unwrap();
+    let state = FileSessions::default();
+    let mut store = SessionStore::load(dir.path().join("tabs.json"));
+    let first = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    save_current_session(&state, &mut store, request(serde_json::json!({"epoch":first["epoch"],"items":[
+        {"kind":"untitled","id":"draft","name":"closed","text":"closed draft","savedText":"","encoding":"utf-8","eol":"LF","pinned":false}
+    ]}))).unwrap();
+    forget_live_document(&mut store, "draft");
+    let next = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert!(next["documents"].as_array().unwrap().is_empty());
+    assert!(next["activeId"].is_null());
 }
 
 #[test]
@@ -318,4 +511,67 @@ fn edited_file_draft_keeps_its_baseline_and_survives_removing_the_original() {
             assert_eq!(fs::read(path).unwrap(), b"external edits");
         }
     }
+}
+
+#[test]
+fn a_chunked_draft_survives_renderer_and_app_restarts_without_persisting_comparison_text() {
+    use super::{
+        drafts::{DraftRef, Drafts},
+        session_commands::save_current_session,
+    };
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = dir.path().join("session.json");
+    let path = dir.path().join("notes.txt");
+    fs::write(&path, "saved bytes").unwrap();
+    let (record, _) = storage::read_document(&path, None).unwrap();
+    let version = record.version.clone();
+    let token = uuid::Uuid::new_v4();
+    let text = "unsaved bytes";
+    fs::write(dir.path().join(format!("{token}.utf8")), text).unwrap();
+    let draft = DraftRef {
+        token,
+        bytes: text.len() as u64,
+    };
+    let drafts = Drafts::new(dir.path().into());
+
+    let state = FileSessions::default();
+    let mut store = SessionStore::load(manifest.clone());
+    let initial = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    state.0.lock().unwrap().insert("notes".into(), record);
+    let snapshot = json!({
+        "epoch":initial["epoch"], "activeId":"notes",
+        "editorGroups":{"layout":"columns","documentIds":["notes",null,null],"focusedGroup":2},
+        "view":{"layout":"columns","groups":{"primary":"notes","secondary":"notes"},
+            "focusedRole":"secondary","comparison":{"originalText":"private clipboard"}},
+        "items":[{"kind":"draft","id":"notes","name":"notes.txt","pinned":true,
+            "version":version, "revision":2,
+            "contents":{"encoding":"utf-8","eol":"LF","streamed":true,"draft":draft}}]
+    });
+    save_current_session(&state, &mut store, request(snapshot.clone())).unwrap();
+
+    let live = serde_json::to_value(restore(&state, &mut store).unwrap()).unwrap();
+    assert_ne!(live["epoch"], initial["epoch"]);
+    assert_eq!(live["documents"][0]["id"], "notes");
+    assert_eq!(live["documents"][0]["draft"], json!(draft));
+    assert_eq!(live["editorGroups"]["focusedGroup"], 2);
+    assert_eq!(
+        live["view"]["comparison"]["originalText"],
+        "private clipboard"
+    );
+    assert!(save_current_session(&state, &mut store, request(snapshot)).is_err());
+
+    let state = FileSessions::default();
+    let cold =
+        serde_json::to_value(restore(&state, &mut SessionStore::load(manifest)).unwrap()).unwrap();
+    let restored = &cold["documents"][0];
+    assert_ne!(restored["id"], "notes");
+    assert_eq!(cold["view"]["groups"]["secondary"], restored["id"]);
+    assert_eq!(restored["draft"], json!(draft));
+    assert_eq!(restored["restoreDirty"], true);
+    assert_eq!(restored["streamed"], true);
+    assert!(cold["view"]["comparison"].is_null());
+    drafts.verify(&draft).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), "saved bytes");
 }

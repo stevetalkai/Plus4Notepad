@@ -6,6 +6,7 @@ import { errorMessage } from '../../i18n/zh-Hans.js';
 import { readSearchHistory, rememberSearch, writeSearchHistory } from './searchHistory.js';
 import { searchNotice, invalidSearchNotice, searchSummaryNotice, searchMatchesNotice } from './searchStatus.js';
 import { copySearchResults, extractSearchResults } from './searchResultOperations.js';
+import { roleNumber } from '../split/editorGroups.js';
 
 const emptySummary = () => ({ totalMatches: 0, currentMatch: 0, replacedCount: 0, lastAction: null });
 const sameTarget = (left, right) => left?.documentId === right?.documentId && left?.editor === right?.editor
@@ -13,12 +14,13 @@ const sameTarget = (left, right) => left?.documentId === right?.documentId && le
 
 export class EditorSearchController {
   constructor({ session, getTarget, getBlocked = () => false,
-    storage, engineFactory = createSearchEngine, onExtracted, captureInputFocus, onReplacementCompleted, prepareOpen }) {
-    Object.assign(this, { session, getTarget, getBlocked, storage, engineFactory, onExtracted, captureInputFocus, onReplacementCompleted, prepareOpen });
+    storage, engineFactory = createSearchEngine, onExtracted, captureInputFocus, onReplacementCompleted, prepareOpen,
+    getGroupCount = () => 1 }) {
+    Object.assign(this, { session, getTarget, getBlocked, storage, engineFactory, onExtracted, captureInputFocus, onReplacementCompleted, prepareOpen, getGroupCount });
     const stored = readSearchHistory(storage);
     this.snapshot = { open: false, query: '', replaceText: '', isRegex: false, matchCase: false, matchMode: 'contains',
       history: stored.history, storageWarning: stored.warning, summary: emptySummary(), results: null, selectedId: null,
-      error: null, notice: null, busy: false, disabled: true, canReplace: false, isMultiKeyword: false, targetName: '' };
+      error: null, notice: null, busy: false, disabled: true, canReplace: false, isMultiKeyword: false, targetName: '', targetGroup: 0, groupCount: 1 };
     this.listeners = new Set();
     this.generation = 0;
     this.running = 0;
@@ -72,7 +74,8 @@ export class EditorSearchController {
     }
     const isMultiKeyword = !this.snapshot.isRegex && this.snapshot.matchMode.startsWith('multiKeyword');
     this.publish({ disabled: !target, canReplace: !!target && !isMultiKeyword && this.writable(target), isMultiKeyword,
-      targetName: this.lease?.entry.metadata.name ?? '' });
+      targetName: this.lease?.entry.metadata.name ?? '', targetGroup: roleNumber(this.lease?.target.role),
+      groupCount: this.getGroupCount() });
     if (target && this.version !== target.model.getVersionId()) {
       this.version = target.model.getVersionId();
       // documentEntry publishes synchronously before the engine's own model listener.
@@ -261,7 +264,7 @@ export class EditorSearchController {
     if (this.snapshot.busy || !lease) return false;
     const isCurrent = () => this.current(lease) && results === this.snapshot.results;
     try {
-      const copied = await copySearchResults({ platform: this.session.platform, results, match, isCurrent });
+      const copied = await copySearchResults({ platform: this.session.platform, model: lease.target.model, results, match, isCurrent });
       if (copied) this.publish({ notice: searchNotice('app.copied_to_clipboard') });
       return copied;
     } catch (error) { if (isCurrent()) this.fail(error); return false; }
@@ -269,7 +272,7 @@ export class EditorSearchController {
   extractResults = async () => {
     const lease = this.lease, results = this.snapshot.results;
     if (this.snapshot.busy || !lease) return null;
-    try { return await extractSearchResults({ session: this.session, results,
+    try { return await extractSearchResults({ session: this.session, model: lease.target.model, results,
       isCurrent: () => this.current(lease) && results === this.snapshot.results,
       onExtracted: this.onExtracted }); }
     catch (error) { if (this.current(lease)) this.fail(error); return null; }

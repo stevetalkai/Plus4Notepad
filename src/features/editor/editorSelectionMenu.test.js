@@ -8,6 +8,7 @@ import { annotationModel, editModel } from '../annotations/annotationTestSupport
 import { componentHarness, fixtureEditor } from './editorLifecycleTestSupport.js';
 import * as lifecycle from './editorLifecycle.js';
 import * as statistics from './statistics.js';
+import * as statisticsScheduler from './statisticsScheduler.js';
 import { CursorMoveCommands } from '../../../node_modules/monaco-editor/esm/vs/editor/common/cursor/cursorMoveCommands.js';
 
 // Execute the installed 0.54 SelectAll implementation, including its actual
@@ -142,12 +143,13 @@ async function selectionComponentHarness() {
     './editorSelectionMenu.js': { installEditorSelectionMenu },
     '../search/editorSearchMenu.js': { installEditorSearchMenu: () => noop },
     '../scripts/editorScriptMenu.js': { installEditorScriptMenu: () => noop },
+    '../textActions/editorTextTransformMenu.js': { installEditorTextTransformMenu: () => () => {} },
     '../ai/editorAIMenu.js': { installEditorAIMenu: () => noop },
-    '../textActions/textTransformMenu.js': { installTextTransformMenu: () => noop },
     '../../extensions.js': { contributions: () => [] },
     './columnSelection.js': { installColumnSelection: () => ({ options: () => ({}), dispose: noop }) },
     '../../i18n/zh-Hans.js': { t: key => key },
     './editorPreferences.js': { editorPreferenceOptions: () => ({}) }, './statistics.js': statistics,
+    './statisticsScheduler.js': statisticsScheduler,
     '../themes/EditorThemeContext.jsx': { useEditorTheme: () => 'fixture-theme' },
     './logs/logLevelDecorations.js': { attachLogLevelDecorations: () => ({ refreshFileName: noop, dispose: noop }) },
     './fullwidthHighlight.js': { installFullwidthHighlight: () => ({ refresh: noop, dispose: noop }) },

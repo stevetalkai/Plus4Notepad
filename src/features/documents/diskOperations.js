@@ -1,3 +1,4 @@
+import { withMemoryReservation } from './largeFileMemory.js';
 import { prepareFile, watchDocumentBuffer } from './documentEntry.js';
 import { documentText } from './formatOperations.js';
 import { replaceDiskText } from './replaceDiskText.js';
@@ -31,7 +32,22 @@ export async function readDiskPreview(session, id, { expectedRevision, includeCu
   } finally { session.diskReads.delete(id); }
 }
 
-export async function applyDiskPreview(session, preview) {
+export async function applyDiskPreview(session, preview, options) {
+  try {
+    return await withMemoryReservation(session, preview.document,
+      () => installDiskPreview(session, preview), options);
+  } catch (error) {
+    if (error.code === 'largeFileDeferred' && preview.entry.metadata.unloaded) {
+      requireUnchanged(session, preview);
+      preview.entry.metadata.streamBytes = preview.document.streamBytes;
+      session.publish();
+    }
+    if (error.code === 'largeFileDeferred' && !options?.automatic) return false;
+    throw error;
+  }
+}
+
+async function installDiskPreview(session, preview) {
   requireUnchanged(session, preview);
   if (session.diskReads.has(preview.id)) throw { code: 'documentBusy' };
   session.diskReads.add(preview.id);
@@ -64,6 +80,10 @@ export async function applyDiskPreview(session, preview) {
       Object.assign(entry.metadata, { name: accepted.name, path: accepted.path, encoding: accepted.encoding,
         bom: accepted.bom, version: accepted.version, streamBytes: accepted.streamBytes, streamed: !!prepared.factory,
         eol, dirty: false, external: null, revision: entry.metadata.revision + 1 });
+      if (entry.metadata.unloaded) {
+        delete entry.metadata.unloaded;
+        entry.metadata.readOnlyInEditor = false;
+      }
       entry.savedVersion = entry.buffer.getAlternativeVersionId();
       entry.endings = new Map([[entry.savedVersion, eol]]);
       entry.ignoredDiskToken = entry.failedDiskToken = null;
@@ -76,7 +96,7 @@ export async function applyDiskPreview(session, preview) {
 }
 
 export async function reloadDiskDocument(session, id, options = {}) {
-  return applyDiskPreview(session, await readDiskPreview(session, id, options));
+  return applyDiskPreview(session, await readDiskPreview(session, id, options), options);
 }
 
 export function ignoreDiskChange(session, id) {

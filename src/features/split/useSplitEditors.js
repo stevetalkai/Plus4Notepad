@@ -17,10 +17,11 @@ export function useSplitEditors(session) {
     [controller, snapshot.focusRequest, snapshot.primaryId, snapshot.secondaryId, snapshot.tertiaryId, snapshot.quaternaryId, session.restoring]);
   return { ...snapshot, controller, primaryEditor: controller.primaryEditor, secondaryEditor: controller.secondaryEditor,
     tertiaryEditor: controller.tertiaryEditor, quaternaryEditor: controller.quaternaryEditor,
-    documentForRole: controller.documentForRole, reference: role => controller.reference(role),
-    setLayout: controller.setLayout, openInGroup: controller.openInGroup, swapGroups: controller.swapGroups,
     onReady: controller.onReady, onFocus: controller.onFocus,
     open: controller.open, close: controller.close, swap: controller.swap,
+    setLayout: controller.setLayout,
+    openNext: controller.openNext,
+    pair: controller.pair, swapPair: controller.swapPair,
     focus: controller.focus, navigatePrimary: controller.navigatePrimary,
     resolveTarget: controller.resolveTarget, flushFocus: controller.flushFocus };
 }

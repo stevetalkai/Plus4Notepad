@@ -103,6 +103,10 @@ fn a_target_created_at_the_last_precheck_is_rejected_and_never_deleted() {
     assert!(folder.path().join("old").exists());
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn before_move_replaced_ancestor_is_rejected_without_writing_new_or_detached_directory() {
     let folder = tempfile::tempdir().unwrap();
@@ -188,6 +192,10 @@ fn destination_replacement_after_move_is_unconfirmed_and_blocks_a_later_normal_s
     assert!(!folder.path().join("old").exists());
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn root_replaced_after_move_does_not_bind_or_save_into_an_impostor_root_and_save_as_recovers() {
     let folder = tempfile::tempdir().unwrap();
@@ -251,6 +259,10 @@ fn root_replaced_after_move_does_not_bind_or_save_into_an_impostor_root_and_save
     assert_eq!(fs::read_to_string(rescued).unwrap(), "dirty");
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn ancestor_replaced_after_move_is_unconfirmed_even_when_old_directory_handle_has_the_file() {
     let folder = tempfile::tempdir().unwrap();
@@ -315,7 +327,7 @@ fn ordinary_save_captured_before_rename_follows_current_path_and_does_not_recrea
     .unwrap()
     .unwrap();
     assert_eq!(saved.id, opened.id);
-    assert!(saved.path.ends_with("/new"));
+    assert!(Path::new(&saved.path).ends_with("new"));
     assert!(!captured_path.exists());
     assert_eq!(
         fs::read_to_string(folder.path().join("new")).unwrap(),

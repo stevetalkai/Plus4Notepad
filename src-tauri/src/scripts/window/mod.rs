@@ -157,6 +157,9 @@ pub fn open_script_window(
             return Err(unavailable(error));
         }
     };
+    if let Err(error) = crate::webview_recovery::install(&child) {
+        eprintln!("Script renderer recovery unavailable: {error}");
+    }
     let channel = state.channel.clone();
     let event_app = app.clone();
     let event_generation = generation.clone();
@@ -171,7 +174,10 @@ pub fn open_script_window(
     }
     // The hidden page can read its initial cached frame while being created,
     // but actions are unavailable until activation above has completed.
-    authorize_script(&child, &state, false)?;
+    // This fresh native instance was constructed above with our generation URL.
+    // WebView2 may still report about:blank until its first navigation commits;
+    // checking that URL here would strand the window hidden. Commands from the
+    // child still pass the full generation and committed-URL checks below.
     child.show().map_err(unavailable)?;
     child.unminimize().map_err(unavailable)?;
     child.set_focus().map_err(unavailable)?;
@@ -221,6 +227,11 @@ pub fn publish_script_window_state(
     main_only(&window, &state)?;
     let frame = state.channel.publish(frame)?;
     if let Some(child) = app.get_webview_window(SCRIPT_LABEL) {
+        // The initial frame is already cached for read_script_window_state.
+        // Do not emit source data until navigation has committed to our page.
+        if child.url().map_err(changed)?.as_str() == "about:blank" {
+            return Ok(());
+        }
         authorize_script(&child, &state, true)?;
         if let Some(title) = channel::window_title(&frame.state) {
             child.set_title(title).map_err(unavailable)?;

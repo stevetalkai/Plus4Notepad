@@ -4,6 +4,20 @@ import { setup } from './documentTestSupport.js';
 import { captureOpenTabs } from './sessionRecovery.js';
 import { SessionPersistence } from './SessionPersistence.js';
 
+test('a restored renderer carries its native session epoch into subsequent persistence requests', async () => {
+  const requests = [];
+  const { session } = setup({ restoreOpenTabs: async () => ({ documents: [], activeId: null, epoch: 'new-renderer' }),
+    saveOpenTabs: async request => requests.push(request) });
+  const persistence = new SessionPersistence(session);
+  try {
+    assert.equal('epoch' in captureOpenTabs(session), false);
+    await session.restoreOpenTabs();
+    await persistence.flush();
+    assert.equal(requests[0].epoch, 'new-renderer');
+    assert.equal(session.recoveryReady, true);
+  } finally { persistence.dispose(); session.dispose(); }
+});
+
 test('startup restores draft text, saved baseline, order, pin, encoding, ending and selected file', async () => {
   const { session } = setup({ restoreOpenTabs: async () => ({ documents: [
     { id: 'disk', name: 'source.txt', path: '/source.txt', text: '最新磁盘内容', encoding: 'utf-8', version: 'new-disk', pinned: true },
@@ -162,4 +176,17 @@ test('recovered edits remain dirty even if a named file was deleted and the draf
   ], activeId: 'missing' }) });
   await session.restoreOpenTabs();
   assert.equal(session.entries.get('missing').metadata.dirty, true);
+});
+
+test('renderer restoration preserves dirty file text against its saved baseline and restores document IDs', async () => {
+  const f = setup({ restoreOpenTabs: async () => ({ epoch: 'new-renderer',
+    documents: [{ id: 'file', name: 'note.txt', path: '/note.txt', text: 'unsaved', savedText: 'saved', restoreDirty: true, version: 'v1' }],
+    activeId: 'file', view: { layout: 'grid' },
+  }) });
+  await f.session.restoreOpenTabs();
+  const entry = f.session.entries.get('file');
+  assert.equal(entry.buffer.getValue(), 'unsaved'); assert.equal(entry.metadata.dirty, true);
+  assert.equal(entry.metadata.version, 'v1'); assert.equal(f.session.rendererViewState.layout, 'grid');
+  entry.buffer.undoTo('saved', entry.savedVersion); assert.equal(entry.metadata.dirty, false);
+  f.session.dispose();
 });

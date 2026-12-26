@@ -1,15 +1,19 @@
 // Source flows: fixed main EditorViewModel image insert/edit/paste/drop.
 // Native code owns paths and files; this controller binds each request to the
-// captured focused Markdown document and inserts only into that same model.
-import { captureMarkdownImageTarget, markdownImageTargetCurrent } from './markdownImageTarget.js';
+// captured Markdown document and inserts only into that same group/model.
+import { captureImageTarget, imageTargetCurrent } from './imageEditorTarget.js';
+import { pasteClipboardImage } from './plainTextImagePaste.js';
+import { t } from '../../i18n/zh-Hans.js';
 import { markdownImageErrorMessage } from './markdownImagePresentation.js';
 import { MarkdownImageHostingActions } from './MarkdownImageHostingActions.js';
 
 const initial = () => ({ edit: null, prompt: null, busy: false });
 
 export class MarkdownImageController {
-  constructor({ session, split, platform = session.platform, getBlocked = () => false, notify = () => {}, getLocale = () => 'en' }) {
-    Object.assign(this, { session, split: split.controller ?? split, platform, getBlocked, notify, getLocale });
+  constructor({ session, split, platform = session.platform, getBlocked = () => false, notify = () => {}, getLocale = () => 'en',
+    show = async () => 'cancel', translate = t, setMarkdownLanguage = () => {}, onConverted = () => {} }) {
+    Object.assign(this, { session, split: split.controller ?? split, platform, getBlocked, notify, getLocale,
+      show, translate, setMarkdownLanguage, onConverted });
     this.snapshot = initial(); this.listeners = new Set(); this.sequence = 0;
     this.hosting = new MarkdownImageHostingActions(this);
   }
@@ -26,8 +30,8 @@ export class MarkdownImageController {
     const state = this.snapshot;
     return !!state.edit || !!state.prompt;
   }
-  current = target => !this.disposed && markdownImageTargetCurrent(target, this.session, this.split);
-  capture = () => captureMarkdownImageTarget(this.session, this.split);
+  current = target => !this.disposed && imageTargetCurrent(target, this.session, this.split);
+  capture = () => captureImageTarget(this.session, this.split);
   available = () => !this.disposed && !this.snapshot.busy && !this.open && !this.getBlocked();
   warn = key => this.notify(key, {}, 'warning');
   saved = target => { if (target.path) return true; this.warn('app.no_file_path_document_not_saved'); return false; };
@@ -46,7 +50,7 @@ export class MarkdownImageController {
   /** One undo step at the current cursor of the captured document. */
   insertText(target, markdown) {
     if (!this.current(target)) { this.warn('app.operation_canceled'); return false; }
-    const editor = target.editor, range = editor.getSelection?.();
+    const editor = target.editor, range = target.range ?? editor.getSelection?.();
     if (!range) return false;
     editor.pushUndoStop();
     const accepted = editor.executeEdits('markdownImage', [{ range, text: markdown, forceMoveMarkers: true }]);
@@ -118,19 +122,7 @@ export class MarkdownImageController {
   };
 
   /** Paste: a clipboard image goes to the editor first; false continues text paste. */
-  pasteImage = async ({ editor } = {}) => {
-    const target = this.capture();
-    if (!target || (editor && target.editor !== editor) || !this.available()
-      || typeof this.platform.readMarkdownClipboardImage !== 'function') return false;
-    let result;
-    try {
-      result = await this.platform.readMarkdownClipboardImage({ documentId: target.documentId, saved: !!target.path });
-    } catch { return false; }
-    if (result?.kind === 'none') return false;
-    if (result?.kind === 'unsaved') { this.warn('app.no_file_path_document_not_saved'); return true; }
-    try { await this.accept(target, result); } catch (error) { this.fail(error); }
-    return true;
-  };
+  pasteImage = options => pasteClipboardImage(this, options);
 
   /** Native drop: images go into the saved Markdown file, other items are opened. */
   handleDrop = async ({ dropId, images }) => {

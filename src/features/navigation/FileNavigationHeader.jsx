@@ -1,11 +1,12 @@
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { productName } from '../../branding.js';
 import { t } from '../../i18n/zh-Hans.js';
 import { AppIcon } from '../../components/AppIcon.jsx';
 import './fileNavigation.css';
 
 export function FileNavigationHeader({ busy, canNavigateBack, canNavigateForward, onAction, shortcut, sidebarWidth }) {
   return <header className="file-navigation-header" style={{ '--navigation-brand-width': sidebarWidth ? `${sidebarWidth}px` : undefined }}>
-    <div className="file-navigation-brand"><AppIcon size={27} /><span>notePad++++</span></div>
+    <div className="file-navigation-brand"><AppIcon size={27} /><span>{productName}</span></div>
     <div className="file-navigation-tools">
       <div className="file-navigation-arrows">
         <button aria-label={t('app.nav_previous_file')} title={t('app.nav_previous_file')}

@@ -88,6 +88,27 @@ fn valid(geometry: &Geometry) -> bool {
         && geometry.frame_height <= 32_768
 }
 
+// The saved frame is authoritative. A wrapping app can paint into the title
+// bar, changing the client area without changing the window styles Windows
+// uses when applying set_size. Subtract the *current* frame insets rather than
+// restoring yesterday's client size and adding those insets on every launch.
+fn restored_inner_size(
+    geometry: Geometry,
+    current_outer: PhysicalSize<u32>,
+    current_inner: PhysicalSize<u32>,
+) -> PhysicalSize<u32> {
+    PhysicalSize::new(
+        geometry
+            .frame_width
+            .saturating_sub(current_outer.width.saturating_sub(current_inner.width))
+            .max(1),
+        geometry
+            .frame_height
+            .saturating_sub(current_outer.height.saturating_sub(current_inner.height))
+            .max(1),
+    )
+}
+
 pub struct WindowState {
     path: PathBuf,
     current: Mutex<Option<Geometry>>,
@@ -131,7 +152,11 @@ impl WindowState {
         let Some(geometry) = place(saved, &areas) else {
             return;
         };
-        let _ = window.set_size(PhysicalSize::new(geometry.width, geometry.height));
+        let size = match (window.outer_size(), window.inner_size()) {
+            (Ok(outer), Ok(inner)) => restored_inner_size(geometry, outer, inner),
+            _ => PhysicalSize::new(geometry.width, geometry.height),
+        };
+        let _ = window.set_size(size);
         let _ = window.set_position(PhysicalPosition::new(geometry.x, geometry.y));
         if geometry.maximized {
             let _ = window.maximize();
@@ -237,6 +262,57 @@ mod tests {
         width: 1280,
         height: 1024,
     };
+
+    #[test]
+    fn ordinary_native_frames_keep_the_same_content_size() {
+        let geometry = frame(100, 80, 1000, 700);
+        assert_eq!(
+            restored_inner_size(
+                geometry,
+                PhysicalSize::new(800, 630),
+                PhysicalSize::new(800, 600)
+            ),
+            PhysicalSize::new(1000, 700)
+        );
+    }
+
+    #[test]
+    fn a_custom_title_bar_cannot_grow_the_frame_on_repeated_launches() {
+        let mut saved = frame(100, 80, 1000, 700);
+        saved.frame_height = saved.height; // The custom frame uses the whole client area.
+        for _ in 0..8 {
+            let inner = restored_inner_size(
+                saved,
+                PhysicalSize::new(816, 640),
+                PhysicalSize::new(800, 600),
+            );
+            let next_frame = PhysicalSize::new(inner.width + 16, inner.height + 40);
+            assert_eq!(next_frame, PhysicalSize::new(1000, 700));
+            saved.width = next_frame.width;
+            saved.height = next_frame.height;
+            saved.frame_width = next_frame.width;
+            saved.frame_height = next_frame.height;
+        }
+    }
+
+    #[test]
+    fn current_dpi_or_frame_style_insets_are_used_after_display_clamping() {
+        let geometry = place(frame(0, 0, 2400, 1200), &[PRIMARY]).unwrap();
+        let inner = restored_inner_size(
+            geometry,
+            PhysicalSize::new(824, 660),
+            PhysicalSize::new(800, 600),
+        );
+        assert_eq!(inner, PhysicalSize::new(1896, 980));
+        assert_eq!(
+            restored_inner_size(
+                frame(0, 0, 10, 10),
+                PhysicalSize::new(100, 100),
+                PhysicalSize::new(10, 10)
+            ),
+            PhysicalSize::new(1, 1)
+        );
+    }
 
     #[test]
     fn frames_stay_on_a_connected_display() {

@@ -281,11 +281,17 @@ impl ReplacePreviewController {
                 state.files.clear();
             }
         }
-        state.update.files.sort_by(|left, right| {
-            sorting::compare_names(&self.collator, &left.relative_path, &right.relative_path)
-                .then_with(|| left.id.cmp(&right.id))
-        });
+        state.update.files.sort_by(|a, b| self.preview_order(a, b));
         Ok(state.update.clone())
+    }
+
+    fn preview_order(
+        &self,
+        left: &ReplacePreviewFile,
+        right: &ReplacePreviewFile,
+    ) -> std::cmp::Ordering {
+        sorting::compare_names(&self.collator, &left.relative_path, &right.relative_path)
+            .then_with(|| left.id.cmp(&right.id))
     }
 
     fn scan_page(&self, state: &mut PreviewState) -> Result<(), FileError> {
@@ -370,6 +376,11 @@ impl ReplacePreviewController {
                 }
                 ScanStep::Skipped(skipped) => Self::skip(&self.scope, state, skipped),
                 ScanStep::Finished => {
+                    // If execution stops partway, the files already written must
+                    // follow the preview, independent of directory iteration order.
+                    state
+                        .files
+                        .sort_by(|a, b| self.preview_order(&a.summary, &b.summary));
                     Self::stop(state, false);
                     break;
                 }

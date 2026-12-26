@@ -11,7 +11,7 @@ async function releaseUnclaimed(session, file, previousIds, error) {
   catch (cleanupError) { error.cleanupError = cleanupError; }
 }
 
-export async function openWorkspaceDocument({ session, workspace, nodeId, expectedPath }) {
+export async function openWorkspaceDocument({ session, workspace, nodeId, expectedPath, activate = true, onOpened = () => {}, protectedIds = [], validateDocument = () => {} }) {
   const root = workspace.capture();
   const requireCurrent = () => currentRoot(session, workspace, root);
   requireCurrent();
@@ -25,12 +25,14 @@ export async function openWorkspaceDocument({ session, workspace, nodeId, expect
 
   const existing = [...session.entries.values()].find(({ metadata }) => metadata.path === path);
   if (existing) {
+    validateDocument(existing.metadata);
     const { id, revision, dirty } = existing.metadata;
-    session.activate(id);
+    if (activate) session.activate(id);
     if (!dirty && !session.saves.has(id) && !session.diskReads.has(id)) {
       await session.reloadDiskDocument(id, { expectedRevision: revision, requireCurrent });
       requireCurrent();
     }
+    onOpened(id);
     return { opened: true, errors: [] };
   }
 
@@ -48,9 +50,22 @@ export async function openWorkspaceDocument({ session, workspace, nodeId, expect
 
   const known = session.entries.get(file.id);
   if (known && known.metadata.path !== file.path) throw { code: 'documentChanged' };
+  try { validateDocument(known?.metadata ?? file); }
+  catch (error) { await releaseUnclaimed(session, file, previousIds, error); throw error; }
   // acceptFiles owns cleanup once called: rejected handles and failed model creation
   // are already released there. It installs the model before awaiting recent files.
-  const errors = await session.acceptFiles([file]);
+  const errors = await session.acceptFiles([file], [], { activate, protectedIds });
   requireCurrent();
+  if (session.entries.has(file.id)) onOpened(file.id);
   return { opened: session.entries.has(file.id), errors };
+}
+
+export async function openWorkspaceDocumentInGroup({ session, workspace, nodeId, split, group }) {
+  if (![1, 2, 3, 4].includes(group)) return { opened: false, errors: [] };
+  const primaryId = session.activeId;
+  return openWorkspaceDocument({ session, workspace, nodeId, activate: group === 1,
+    validateDocument: file => { if (group !== 1 && file.readOnlyInEditor) throw { code: 'editorActionUnavailable' }; },
+    protectedIds: group === 1 ? [] : [primaryId], onOpened: id => {
+      if (!split.open(id, group)) throw { code: 'editorActionUnavailable' };
+    } });
 }

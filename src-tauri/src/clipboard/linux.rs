@@ -316,7 +316,8 @@ async fn raw_contents(
         // Keep the operation reserved until this response, even after timeout.
         // GTK requests use their own widget, so they cannot match this window.
         debug_assert!(lease.is_active());
-        let result = if event.property() == gdk::NONE {
+        // A failed selection conversion reports a null property atom (GDK_NONE).
+        let result = if event.property().to_glib_none().0.is_null() {
             Ok(None)
         } else {
             let result = selection_property(&request_window, target, maximum);

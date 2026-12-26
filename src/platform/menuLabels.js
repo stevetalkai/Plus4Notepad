@@ -1,11 +1,7 @@
 import { t } from '../i18n/zh-Hans.js';
 import { badgedLabel, contributions } from '../extensions.js';
-import { toolbarVisibilityStore } from '../features/toolbar/ToolbarVisibilityStore.js';
 
 const labelKeys = {
-  'editor-layout': 'editor_layout', 'layout-single': 'editor_layout_single', 'layout-columns': 'editor_layout_columns',
-  'layout-rows': 'editor_layout_rows', 'layout-grid': 'editor_layout_grid', 'move-tab-next-group': 'move_tab_to_next_group',
-  'toolbar-compact': 'toolbar.compact.enable',
   help: 'menu_help', 'keyboard-shortcuts': 'keyboard_shortcuts',
   file: 'menu_file', edit: 'menu_edit', view: 'menu_view', new: 'new_tab', open: 'open_file', recent: 'recent_files',
   'open-folder': 'open_folder', 'workspace-records': 'open_recent_workspace', 'import-mac-data': 'mac_import.menu_item',
@@ -18,6 +14,9 @@ const labelKeys = {
   'move-line-down': 'move_line_down', 'join-lines': 'join_lines', comment: 'toggle_line_comment',
   indent: 'indent', outdent: 'outdent', format: 'format', 'goto-line': 'goto_line', 'goto-symbol': 'goto_symbol',
   sidebar: 'folder_sidebar', preview: 'preview', minimap: 'minimap', theme: 'theme', 'word-wrap': 'word_wrap',
+  'editor-layout-single': 'editor_layout_single', 'editor-layout-columns': 'editor_layout_columns',
+  'editor-layout-rows': 'editor_layout_rows', 'editor-layout-grid': 'editor_layout_grid',
+  'editor-layout': 'editor_layout', 'editor-group-next': 'move_tab_to_next_group',
   'fold-all': 'fold_all', 'unfold-all': 'unfold_all', about: 'about', settings: 'settings',
   'font-increase': 'increase_font_size', 'font-decrease': 'decrease_font_size', 'font-reset': 'reset_font_size',
   'normal-mode': 'normal_mode', 'zen-mode': 'zen_mode', 'minimal-mode': 'minimal_mode',
@@ -33,8 +32,8 @@ const labelKeys = {
 
 // Extensions add `menuLabels: { [native menu item id]: key or { key, badge } }` for the items
 // they register natively.
-export function nativeMenuLabels() {
-  const labels = { ...labelKeys, 'toolbar-compact': toolbarVisibilityStore().getSnapshot().compact ? 'toolbar.compact.restore' : 'toolbar.compact.enable' };
+export function nativeMenuLabels(compact = false) {
+  const labels = { ...labelKeys, 'toolbar-compact': compact ? 'toolbar.compact.restore' : 'toolbar.compact.enable' };
   return Object.fromEntries(Object.entries(Object.assign(labels, ...contributions('menuLabels')))
     .map(([id, label]) => [id, typeof label === 'string' ? t(`app.${label}`) : badgedLabel(label, t(`app.${label.key}`))]));
 }

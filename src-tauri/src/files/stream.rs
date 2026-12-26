@@ -103,8 +103,12 @@ pub(crate) fn read_bounded(input: impl Read, max: u64) -> Result<Vec<u8>, FileEr
     Ok(bytes)
 }
 
-fn encoding(file: &mut File, forced: Option<&str>) -> Result<(String, bool), FileError> {
-    let mut sample = vec![0; 256 * 1024];
+fn encoding(
+    file: &mut File,
+    length: u64,
+    forced: Option<&str>,
+) -> Result<(String, bool), FileError> {
+    let mut sample = vec![0; codec::SAMPLE_BYTES];
     let count = file.read(&mut sample)?;
     let prefix = &sample[..count];
     if let Some(id) = forced {
@@ -129,14 +133,15 @@ fn encoding(file: &mut File, forced: Option<&str>) -> Result<(String, bool), Fil
             return Err(FileError::new("binary", "NUL byte in text"));
         }
         if !chunk.is_ascii() {
+            let at_eof = file.stream_position()? == length;
             let utf8 = std::str::from_utf8(chunk)
                 .err()
-                .is_none_or(|e| e.error_len().is_none());
+                .is_none_or(|e| !at_eof && e.error_len().is_none());
             return Ok((
                 if utf8 {
                     "utf-8"
                 } else {
-                    codec::guess_legacy(chunk)
+                    codec::guess_legacy(chunk, at_eof)
                 }
                 .into(),
                 false,
@@ -169,7 +174,7 @@ pub(crate) fn from_file(
         return storage::document_from_bytes(path, &bytes, forced);
     }
     let initial = stamp(&meta)?;
-    let (encoding, bom) = encoding(&mut file, forced)?;
+    let (encoding, bom) = encoding(&mut file, meta.len(), forced)?;
     let source = Source::new(file)?;
     if initial != source.version {
         return Err(FileError::new("externalChange", path.to_string_lossy()));

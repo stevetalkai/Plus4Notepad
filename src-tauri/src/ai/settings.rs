@@ -3,6 +3,7 @@
 // credential store (Keychain, Credential Manager, Secret Service). When that
 // store is unavailable the key is kept for this session only, never on disk.
 use super::catalog::{sanitize_base_url, DEFAULT_BASE_URL, DEFAULT_MODEL};
+use super::provider_policy::ProviderPolicy;
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex};
 
@@ -83,9 +84,18 @@ struct KeyState {
     storage: KeyStorage,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InitialSettings {
+    base_url: Option<String>,
+    model: Option<String>,
+    translate_target: Option<String>,
+}
+
 pub(crate) struct AiSettingsStore {
     path: Option<PathBuf>,
     settings: Mutex<StoredSettings>,
+    initial: Mutex<Option<InitialSettings>>,
     secrets: Box<dyn SecretStore>,
     key: Mutex<KeyState>,
 }
@@ -98,18 +108,15 @@ pub(crate) fn usable_key(key: &str) -> Option<&str> {
 
 impl AiSettingsStore {
     pub(crate) fn load(path: Option<PathBuf>, secrets: Box<dyn SecretStore>) -> Self {
-        let settings = path
+        let initial = path
             .as_ref()
             .and_then(|path| std::fs::read(path).ok())
-            .and_then(|bytes| serde_json::from_slice::<StoredSettings>(&bytes).ok())
-            .map(|mut settings| {
-                settings.base_url = sanitize_base_url(&settings.base_url);
-                settings
-            })
+            .and_then(|bytes| serde_json::from_slice::<InitialSettings>(&bytes).ok())
             .unwrap_or_default();
         Self {
             path,
-            settings: Mutex::new(settings),
+            settings: Mutex::new(StoredSettings::default()),
+            initial: Mutex::new(Some(initial)),
             secrets,
             key: Mutex::new(KeyState {
                 loaded: false,
@@ -120,6 +127,29 @@ impl AiSettingsStore {
     }
 
     pub(crate) fn settings(&self) -> StoredSettings {
+        // Keep credential access lazy, and serialize first initialization so a
+        // concurrent request cannot observe the legacy placeholder defaults.
+        let mut initial = self
+            .initial
+            .lock()
+            .unwrap_or_else(|value| value.into_inner());
+        if let Some(saved) = initial.take() {
+            let (base_url, model) = ProviderPolicy::current().initial_configuration(
+                saved.base_url.as_deref(),
+                saved.model.as_deref(),
+                self.key_status().0,
+            );
+            *self
+                .settings
+                .lock()
+                .unwrap_or_else(|value| value.into_inner()) = StoredSettings {
+                base_url,
+                model,
+                translate_target: saved
+                    .translate_target
+                    .unwrap_or_else(|| DEFAULT_TRANSLATE_TARGET.into()),
+            };
+        }
         self.settings
             .lock()
             .map(|value| value.clone())
@@ -133,6 +163,7 @@ impl AiSettingsStore {
         model: Option<String>,
         translate_target: Option<String>,
     ) -> Result<StoredSettings, String> {
+        self.settings();
         let mut settings = self
             .settings
             .lock()
@@ -181,8 +212,13 @@ impl AiSettingsStore {
 
     /// Saves (or with an empty value deletes) the key. When the system store
     /// fails, the key stays in memory and the storage is reported as Session.
-    pub(crate) fn set_key(&self, value: &str) -> KeyStorage {
-        self.with_key(|state| {
+    pub(crate) fn set_key(&self, value: &str) -> Result<KeyStorage, String> {
+        // Record the chosen provider before saving a new key. Otherwise a new
+        // DeepSeek key without a settings file looks like an old OpenAI key.
+        if !value.is_empty() {
+            self.update(None, None, None)?;
+        }
+        Ok(self.with_key(|state| {
             let result = if value.is_empty() {
                 self.secrets.delete()
             } else {
@@ -195,7 +231,7 @@ impl AiSettingsStore {
                 KeyStorage::System
             };
             state.storage
-        })
+        }))
     }
 }
 
@@ -252,7 +288,10 @@ pub(crate) mod tests {
         let path = folder.path().join("ai-settings.json");
         let secrets = Arc::new(MemorySecrets::default());
         let store = AiSettingsStore::load(Some(path.clone()), Box::new(secrets.clone()));
-        assert_eq!(store.settings(), StoredSettings::default());
+        assert_eq!(
+            store.settings().base_url,
+            ProviderPolicy::current().default_base_url
+        );
         store
             .update(
                 Some("\n https://api.deepseek.com \nsecond".into()),
@@ -260,7 +299,7 @@ pub(crate) mod tests {
                 None,
             )
             .unwrap();
-        assert_eq!(store.set_key("sk-test"), KeyStorage::System);
+        assert_eq!(store.set_key("sk-test").unwrap(), KeyStorage::System);
         let file = std::fs::read_to_string(&path).unwrap();
         assert!(file.contains("https://api.deepseek.com") && file.contains("deepseek-v4-flash"));
         assert!(
@@ -272,7 +311,7 @@ pub(crate) mod tests {
         let reloaded = AiSettingsStore::load(Some(path), Box::new(secrets.clone()));
         assert_eq!(reloaded.settings().base_url, "https://api.deepseek.com");
         assert_eq!(reloaded.key_status(), (true, KeyStorage::System));
-        reloaded.set_key("");
+        reloaded.set_key("").unwrap();
         assert!(secrets.value.lock().unwrap().is_none());
         assert!(!reloaded.key_status().0);
         assert_eq!(usable_key(" \t "), None);
@@ -287,8 +326,52 @@ pub(crate) mod tests {
         });
         let store = AiSettingsStore::load(None, Box::new(secrets));
         assert_eq!(store.key_status(), (false, KeyStorage::System));
-        assert_eq!(store.set_key("sk-session"), KeyStorage::Session);
+        assert_eq!(store.set_key("sk-session").unwrap(), KeyStorage::Session);
         assert_eq!(store.key_status(), (true, KeyStorage::Session));
         assert_eq!(store.key(), "sk-session");
+    }
+
+    #[test]
+    fn new_key_records_its_provider_and_legacy_key_only_stays_openai() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("settings.json");
+        let secrets = Arc::new(MemorySecrets::default());
+        let store = AiSettingsStore::load(Some(path.clone()), Box::new(secrets.clone()));
+        let chosen = store.settings();
+        store.set_key("new-test-key").unwrap();
+        let reloaded = AiSettingsStore::load(Some(path.clone()), Box::new(secrets.clone()));
+        assert_eq!(reloaded.settings(), chosen);
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("new-test-key"));
+        std::fs::remove_file(path).unwrap();
+        let legacy = AiSettingsStore::load(None, Box::new(secrets));
+        assert_eq!(legacy.settings().base_url, DEFAULT_BASE_URL);
+        assert_eq!(legacy.settings().model, DEFAULT_MODEL);
+    }
+
+    #[test]
+    fn config_failure_does_not_replace_a_key_and_partial_settings_keep_their_values() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("settings.json");
+        let secrets = Arc::new(MemorySecrets::default());
+        std::fs::write(
+            &path,
+            r#"{"model":"legacy-model","translateTarget":"French"}"#,
+        )
+        .unwrap();
+        let store = AiSettingsStore::load(Some(path), Box::new(secrets.clone()));
+        assert_eq!(store.settings().model, "legacy-model");
+        assert_eq!(store.settings().base_url, DEFAULT_BASE_URL);
+        assert_eq!(store.settings().translate_target, "French");
+        let not_folder = folder.path().join("not-a-folder");
+        std::fs::write(&not_folder, "fixture").unwrap();
+        let blocked = AiSettingsStore::load(
+            Some(not_folder.join("settings.json")),
+            Box::new(secrets.clone()),
+        );
+        assert!(blocked.set_key("do-not-save").is_err());
+        assert_eq!(*secrets.writes.lock().unwrap(), 0);
+        assert!(secrets.value.lock().unwrap().is_none());
     }
 }

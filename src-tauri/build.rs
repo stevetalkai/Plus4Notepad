@@ -1,8 +1,12 @@
+mod ai_provider_build;
 mod icu_build;
 mod xml_build;
 include!("app_commands.rs");
 
 fn main() {
+    ai_provider_build::generate();
+    println!("cargo:rerun-if-changed=ai_provider_build.rs");
+    println!("cargo:rerun-if-changed=../dist");
     println!("cargo:rerun-if-changed=app_commands.rs");
     icu_build::generate();
     xml_build::generate();

@@ -28,13 +28,13 @@ test('macOS browser fallback handles the physical Option digit once and releases
   finally { f.close(); }
 });
 
-test('shortcut help handles Mac desktop Shift+/ and browser keys; Windows/Linux desktop use the native menu', async () => {
+test('shortcut help handles keys which reach either a desktop webview or browser preview', async () => {
   for (const platform of ['MacIntel', 'Win32', 'Linux x86_64']) {
     for (const desktop of [false, true]) {
       const f = await fixture(platform, desktop);
       try {
         const key = { key: '?', code: 'Slash', altKey: false, shiftKey: true };
-        const handled = !desktop || platform === 'MacIntel';
+        const handled = true;
         assert.equal(f.press(key), handled ? 1 : 0);
         assert.deepEqual(f.calls, handled ? ['keyboard-shortcuts'] : []);
         for (const patch of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }, { altKey: true },

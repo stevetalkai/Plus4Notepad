@@ -318,7 +318,7 @@ fn search_read_exact_decimal_limit_bom_utf16_and_crlf_remain_intact() {
 fn search_read_shared_codec_rejects_binary_extensions_and_nul_but_allows_svg() {
     let folder = tempfile::tempdir().unwrap();
     write(folder.path(), "image.PNG", "otherwise valid text");
-    write(folder.path(), "nul.txt", b"before\0after");
+    write(folder.path(), "contains-nul.txt", b"before\0after");
     write(folder.path(), "icon.svg", "<svg/>");
     write(folder.path(), "latin.txt", [b'c', b'a', b'f', 0xe9]);
     let scope = scope(folder.path(), Path::new(""));
@@ -330,7 +330,7 @@ fn search_read_shared_codec_rejects_binary_extensions_and_nul_but_allows_svg() {
         )
     };
     assert_eq!(read("image.PNG").unwrap_err().code, "binary");
-    assert_eq!(read("nul.txt").unwrap_err().code, "binary");
+    assert_eq!(read("contains-nul.txt").unwrap_err().code, "binary");
     assert_eq!(read("icon.svg").unwrap().text, "<svg/>");
     assert_eq!(read("latin.txt").unwrap().text, "café");
 }
@@ -395,6 +395,10 @@ fn search_read_cancels_at_each_read_stage_without_partial_text() {
     }
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn search_read_detects_file_growth_content_change_and_parent_replacement() {
     let folder = tempfile::tempdir().unwrap();

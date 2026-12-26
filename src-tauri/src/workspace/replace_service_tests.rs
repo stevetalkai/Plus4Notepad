@@ -170,7 +170,10 @@ fn preview_reuses_scope_and_all_directory_filters_without_expanding_file_tree() 
     let info = fixture.state.start_replace_preview(request).unwrap();
     let update = fixture.complete(&info);
     assert_eq!(update.file_count, 1);
-    assert_eq!(update.files[0].relative_path, "deep/target.swift");
+    assert_eq!(
+        std::path::Path::new(&update.files[0].relative_path),
+        std::path::Path::new("deep/target.swift")
+    );
     assert!(update.files[0].changed);
 }
 

@@ -5,7 +5,8 @@ import { MAX_TABS } from '../documents/DocumentSession.js';
 import { documentText } from '../documents/formatOperations.js';
 import { normalizedModel } from '../documents/undoableModelTestSupport.js';
 import { attachBufferFormatting } from '../editor/bufferFormatting.js';
-import { openWorkspaceDocument } from './openWorkspaceDocument.js';
+import { openWorkspaceDocument, openWorkspaceDocumentInGroup } from './openWorkspaceDocument.js';
+import { SplitEditors } from '../split/SplitEditors.js';
 
 const source = { id: 'file-id', name: 'a.txt', path: '/root/a.txt', text: '原始正文',
   encoding: 'utf-8', version: 'original', bom: false };
@@ -40,6 +41,79 @@ function fixture(overrides = {}) {
     open: () => openWorkspaceDocument({ session: state.session, workspace, nodeId: node.id }) };
 }
 const hasCode = (code) => (error) => error.code === code;
+
+function grouped(t, overrides) {
+  const f = fixture(overrides);
+  f.split = new SplitEditors(f.session); f.split.connect();
+  t.after(() => { f.split.dispose(); f.session.dispose(); });
+  f.openGroup = group => openWorkspaceDocumentInGroup({ session: f.session, workspace: f.workspace,
+    nodeId: f.node.id, split: f.split, group });
+  return f;
+}
+
+test('opening a new file in group 4 preserves the main welcome tab and activates only the chosen group', async t => {
+  const f = grouped(t), original = f.session.getBuffer(f.id);
+  f.session.entries.get(f.id).metadata.welcome = true;
+  assert.deepEqual(await f.openGroup(4), { opened: true, errors: [] });
+  assert.equal(f.session.activeId, f.id); assert.equal(f.session.getBuffer(f.id), original);
+  assert.equal(f.split.layout, 'grid'); assert.equal(f.split.quaternaryId, source.id);
+  assert.equal(f.split.focusedRole, 'quaternary'); assert.equal(f.split.secondaryId, null);
+  assert.equal(documentText(f.session.entries.get(source.id)), source.text);
+  assert.deepEqual(f.released, []);
+});
+
+test('a dirty existing file opened into group 3 retains its model and undo history without reading disk', async t => {
+  const f = grouped(t); f.session.add(source); f.session.activate(f.id);
+  const model = f.session.getBuffer(source.id); model.replaceUndoable('group draft', 'LF');
+  assert.equal((await f.openGroup(3)).opened, true);
+  assert.equal(f.session.activeId, f.id); assert.equal(f.split.tertiaryId, source.id);
+  assert.equal(f.session.getBuffer(source.id), model); assert.deepEqual(f.calls, []);
+  assert.equal(model.undo(), true); assert.equal(documentText(f.session.entries.get(source.id)), source.text);
+});
+
+test('opening into group 1 can activate a readonly preview while extra editor groups refuse it', async t => {
+  const f = grouped(t, { openWorkspaceFile: async () => ({ ...source, readOnlyInEditor: true }) });
+  assert.equal((await f.openGroup(1)).opened, true); assert.equal(f.session.activeId, source.id);
+  f.session.activate(f.id);
+  await assert.rejects(f.openGroup(2), hasCode('editorActionUnavailable'));
+  assert.equal(f.session.activeId, f.id); assert.equal(f.split.layout, 'single');
+  assert.equal(f.session.getBuffer(source.id).getValue(), source.text);
+});
+
+test('a new readonly preview refused by an extra group is released before creating a tab', async t => {
+  const f = grouped(t, { openWorkspaceFile: async () => ({ ...source, readOnlyInEditor: true }) });
+  await assert.rejects(f.openGroup(4), hasCode('editorActionUnavailable'));
+  assert.equal(f.session.entries.size, 1); assert.equal(f.session.activeId, f.id);
+  assert.equal(f.split.layout, 'single'); assert.deepEqual(f.released, [source.id]);
+});
+
+test('a group open at the tab limit keeps the main oldest tab and every other visible group', async t => {
+  const f = grouped(t);
+  while (f.session.entries.size < MAX_TABS) f.session.newDocument();
+  const ids = [...f.session.entries.keys()];
+  for (let group = 2; group <= 4; group++) f.split.open(ids[group - 1], group);
+  f.session.activate(f.id);
+  assert.equal((await f.openGroup(4)).opened, true);
+  assert.equal(f.session.activeId, f.id); assert.equal(f.session.entries.size, MAX_TABS);
+  assert.deepEqual(f.released, [ids[4]]);
+  for (const id of ids.slice(0, 4)) assert.ok(f.session.entries.has(id));
+  assert.equal(f.split.quaternaryId, source.id);
+});
+
+test('invalid group numbers never read a file or alter the active document', async t => {
+  const f = grouped(t);
+  for (const group of [0, 5, -1, 1.5, '4', null]) assert.deepEqual(await f.openGroup(group), { opened: false, errors: [] });
+  assert.deepEqual(f.calls, []); assert.equal(f.session.activeId, f.id);
+});
+
+test('a late group-open reply after a workspace change releases only the unclaimed file and preserves the main group', async t => {
+  const gate = deferred(), f = grouped(t, { openWorkspaceFile: () => gate.promise });
+  const original = f.session.getBuffer(f.id), opening = f.openGroup(3);
+  f.workspace.close(); gate.resolve(source);
+  await assert.rejects(opening, hasCode('workspaceChanged'));
+  assert.deepEqual(f.released, [source.id]); assert.equal(f.session.activeId, f.id);
+  assert.equal(f.session.getBuffer(f.id), original); assert.equal(f.split.layout, 'single');
+});
 
 test('new workspace files reuse normal acceptance, metadata and original mixed line endings', async () => {
   const text = '第一行\n中文🙂\r\n第三行\r';
@@ -275,7 +349,7 @@ test('failed model creation releases once and preserves the untouched welcome mo
   assert.equal(f.session.getBuffer(f.id), f.buffer);
 });
 
-test('fifty protected tabs reject the new native ID and release it once', async () => {
+test('tabs at the limit when all protected reject the new native ID and release it once', async () => {
   const f = fixture();
   for (let count = 1; count < MAX_TABS; count += 1) f.session.newDocument();
   for (const { metadata } of f.session.entries.values()) metadata.pinned = true;

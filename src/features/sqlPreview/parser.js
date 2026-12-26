@@ -1,4 +1,3 @@
-// Source: fixed main de52d6964f6fe4254d6d852ae4e07829a6ee6ac0, WebApp/src/sqlPreview/parser.js.
 const SQL_LANGUAGE_ID = "sql";
 const COLUMN_CONSTRAINT_KEYWORDS = new Set([
   "PRIMARY",
@@ -27,43 +26,51 @@ export function isSQLModel(model) {
   return model?.getLanguageId?.() === SQL_LANGUAGE_ID;
 }
 
-export function parseSQLTablePreviews(source) {
+export function parseSQLTablePreviews(source, { inspect = false } = {}) {
   if (typeof source !== "string" || !source.trim()) {
     return [];
   }
 
-  const statements = splitStatements(tokenizeSQL(source));
-  const previews = statements.flatMap(tokens => {
-    const first = keyword(tokens[0]);
-    if (first === "CREATE") {
-      const preview = parseCreateTable(source, tokens);
-      return preview ? [preview] : [];
-    }
-    if (first === "INSERT") {
-      const preview = parseInsert(source, tokens);
-      return preview ? [preview] : [];
-    }
-    if (first === "DELETE") {
-      const preview = parseDelete(source, tokens);
-      return preview ? [preview] : [];
-    }
-    if (first === "UPDATE") {
-      const preview = parseUpdate(source, tokens);
-      return preview ? [preview] : [];
-    }
-    return [];
-  });
-
   const schemas = new Map();
-  previews.filter(item => item.kind === "create").forEach(item => {
-    schemas.set(normalizeTableName(item.lookupName), item.columns);
-    schemas.set(normalizeTableName(lastTableNamePart(item.lookupName)), item.columns);
-  });
-
-  return previews.map(preview => enrichWithSchema(preview, schemas));
+  const previews = [];
+  for (const tokens of splitStatements(tokenizeSQL(source))) {
+    const first = keyword(tokens[0]);
+    if (first === "DROP" || first === "ALTER" || first === "RENAME") {
+      invalidateTables(tokens, schemas);
+      continue;
+    }
+    let preview;
+    if (first === "CREATE") preview = parseCreateTable(source, tokens);
+    if (first === "INSERT") preview = parseInsert(source, tokens, inspect);
+    if (first === "DELETE") preview = parseDelete(source, tokens);
+    if (first === "UPDATE") preview = parseUpdate(source, tokens);
+    if (!preview) continue;
+    if (preview.kind === "create") {
+      const byName = new Map(preview.columns.map(column => [normalizeIdentifier(column.name), column]));
+      schemas.set(preview.lookupName, { columns: preview.columns, byName, start: preview.tableRange.start });
+    }
+    previews.push(enrichWithSchema(preview, schemas));
+  }
+  return previews;
 }
 
-function tokenizeSQL(source) {
+// An unknown schema is safer than showing stale names after a structural change.
+function invalidateTables(tokens, schemas) {
+  let index = keyword(tokens[1]) === "TEMPORARY" ? 2 : 1;
+  if (keyword(tokens[index]) !== "TABLE") return;
+  index += 1;
+  while (["IF", "EXISTS", "ONLY"].includes(keyword(tokens[index]))) index += 1;
+  while (index < tokens.length) {
+    const table = readQualifiedName(tokens, index);
+    if (!table) return;
+    // Keep a new boundary even if there was no CREATE TABLE in this file.
+    schemas.set(table.lookupName, { start: table.start, columns: [], byName: new Map() });
+    if (tokens[table.nextIndex]?.raw !== ",") return;
+    index = table.nextIndex + 1;
+  }
+}
+
+export function tokenizeSQL(source, comments = false) {
   const tokens = [];
   let index = 0;
 
@@ -76,12 +83,27 @@ function tokenizeSQL(source) {
       continue;
     }
     if ((character === "-" && next === "-") || character === "#") {
+      const start = index;
       index = skipLineComment(source, index + (character === "#" ? 1 : 2));
+      if (comments) tokens.push(makeToken("comment", source, start, index));
       continue;
     }
     if (character === "/" && next === "*") {
+      const start = index;
       index = skipBlockComment(source, index + 2);
+      if (comments) tokens.push(makeToken("comment", source, start, index));
       continue;
+    }
+    if (character === "$") {
+      // PostgreSQL dollar-quoted text can contain keywords, quotes and semicolons.
+      const tag = /^\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$/u.exec(source.slice(index))?.[0];
+      if (tag) {
+        const close = source.indexOf(tag, index + tag.length);
+        const end = close < 0 ? source.length : close + tag.length;
+        tokens.push(makeToken("string", source, index, end));
+        index = end;
+        continue;
+      }
     }
     if (character === "'") {
       const end = scanQuoted(source, index, "'", "'");
@@ -196,7 +218,7 @@ function isWordCharacter(character) {
   return isWordStartCharacter(character) || /[0-9]/u.test(character);
 }
 
-function splitStatements(tokens) {
+export function splitStatements(tokens) {
   const statements = [];
   let start = 0;
   tokens.forEach((token, index) => {
@@ -221,11 +243,14 @@ function parseCreateTable(source, tokens) {
   const closeIndex = openIndex >= 0 ? matchingParenthesis(tokens, openIndex) : -1;
   if (openIndex < 0 || closeIndex < 0) return null;
 
-  const columns = splitTopLevel(tokens.slice(openIndex + 1, closeIndex), ",")
+  const definitions = splitTopLevel(tokens.slice(openIndex + 1, closeIndex), ",");
+  const columns = definitions
     .map(group => parseColumn(source, group))
     .filter(Boolean);
 
-  return basePreview("create", table, tokens, { columns });
+  const clauses = definitions.filter(group => TABLE_CONSTRAINT_KEYWORDS.has(keyword(group[0])))
+    .map(group => ({ text: sourceSlice(source, group), offset: group[0].start }));
+  return basePreview("create", table, tokens, { columns, clauses });
 }
 
 function parseColumn(source, tokens) {
@@ -254,12 +279,14 @@ function parseColumn(source, tokens) {
 
   return {
     name: nameToken.value,
+    offset: nameToken.start,
+    definition: sourceSlice(source, tokens),
     type: sourceSlice(source, typeTokens) || "—",
     constraints,
   };
 }
 
-function parseInsert(source, tokens) {
+function parseInsert(source, tokens, inspect) {
   const intoIndex = tokens.findIndex(token => keyword(token) === "INTO");
   if (intoIndex < 0) return null;
   const table = readQualifiedName(tokens, intoIndex + 1);
@@ -267,42 +294,57 @@ function parseInsert(source, tokens) {
 
   let cursor = table.nextIndex;
   let explicitColumns = [];
+  const unsupported = () => inspect
+    ? basePreview("insert", table, tokens, { explicitColumns, rows: [], cellOffsets: [], unsupported: true })
+    : null;
   if (tokens[cursor]?.raw === "(") {
     const close = matchingParenthesis(tokens, cursor);
-    if (close < 0) return null;
-    explicitColumns = splitTopLevel(tokens.slice(cursor + 1, close), ",")
-      .map(group => sourceSlice(source, group))
-      .filter(Boolean);
+    if (close < 0) return unsupported();
+    const parts = splitTopLevel(tokens.slice(cursor + 1, close), ",", true);
+    if (parts.some(group => group.length !== 1 || !isNameToken(group[0]))) return unsupported();
+    explicitColumns = parts.map(group => sourceSlice(source, group));
     cursor = close + 1;
   }
 
-  const valuesIndex = tokens.findIndex((token, index) => index >= cursor && keyword(token) === "VALUES");
-  if (valuesIndex < 0) return null;
+  const valuesIndex = keyword(tokens[cursor]) === "VALUES" ? cursor : -1;
+  if (valuesIndex < 0) return unsupported();
   const rows = [];
+  const cellOffsets = [];
   cursor = valuesIndex + 1;
-  while (cursor < tokens.length) {
-    if (tokens[cursor].raw !== "(") {
-      cursor += 1;
-      continue;
-    }
+  while (tokens[cursor]?.raw === "(") {
     const close = matchingParenthesis(tokens, cursor);
-    if (close < 0) break;
-    rows.push(splitTopLevel(tokens.slice(cursor + 1, close), ",").map(group => sourceSlice(source, group)));
-    cursor = close + 1;
+    if (close < 0) return unsupported();
+    const cells = splitTopLevel(tokens.slice(cursor + 1, close), ",", true);
+    if (inspect) cellOffsets.push(cells.map(group => group[0]?.start ?? tokens[cursor].start));
+    rows.push(cells.map(group => sourceSlice(source, group)));
+    if (tokens[close + 1]?.raw !== ",") break;
+    cursor = close + 2;
   }
-  if (!rows.length) return null;
+  if (!rows.length) return unsupported();
 
-  return basePreview("insert", table, tokens, { explicitColumns, rows });
+  return basePreview("insert", table, tokens, { explicitColumns, rows, cellOffsets,
+    unsupported: matchingParenthesis(tokens, cursor) !== tokens.length - 1 });
+}
+
+function topLevelKeyword(tokens, start, word) {
+  let depth = 0;
+  for (let index = start; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token.raw === "(") depth += 1;
+    else if (token.raw === ")") depth -= 1;
+    else if (depth === 0 && keyword(token) === word) return index;
+  }
+  return -1;
 }
 
 function parseDelete(source, tokens) {
-  const fromIndex = tokens.findIndex(token => keyword(token) === "FROM");
+  const fromIndex = topLevelKeyword(tokens, 1, "FROM");
   if (fromIndex < 0) return null;
   const table = readQualifiedName(tokens, fromIndex + 1);
   if (!table) return null;
-  const whereIndex = tokens.findIndex((token, index) => index >= table.nextIndex && keyword(token) === "WHERE");
+  const whereIndex = topLevelKeyword(tokens, table.nextIndex, "WHERE");
   const condition = whereIndex >= 0 ? sourceSlice(source, tokens.slice(whereIndex + 1)) : "";
-  return basePreview("delete", table, tokens, { condition, dangerous: whereIndex < 0 });
+  return basePreview("delete", table, tokens, { condition, dangerous: !condition });
 }
 
 function parseUpdate(source, tokens) {
@@ -312,19 +354,27 @@ function parseUpdate(source, tokens) {
   }
   const table = readQualifiedName(tokens, tableIndex);
   if (!table) return null;
-  const setIndex = tokens.findIndex((token, index) => index >= table.nextIndex && keyword(token) === "SET");
+  const setIndex = topLevelKeyword(tokens, table.nextIndex, "SET");
   if (setIndex < 0) return null;
-  const whereIndex = tokens.findIndex((token, index) => index > setIndex && keyword(token) === "WHERE");
+  const whereIndex = topLevelKeyword(tokens, setIndex + 1, "WHERE");
   const assignmentEnd = whereIndex >= 0 ? whereIndex : tokens.length;
-  const assignments = splitTopLevel(tokens.slice(setIndex + 1, assignmentEnd), ",")
-    .map(group => parseAssignment(source, group))
-    .filter(Boolean);
+  const groups = splitTopLevel(tokens.slice(setIndex + 1, assignmentEnd), ",");
+  const assignments = [];
+  const assignmentOffsets = [];
+  for (const group of groups) {
+    const assignment = parseAssignment(source, group);
+    if (assignment) {
+      assignments.push(assignment);
+      assignmentOffsets.push(group[0].start);
+    }
+  }
   if (!assignments.length) return null;
   const condition = whereIndex >= 0 ? sourceSlice(source, tokens.slice(whereIndex + 1)) : "";
   return basePreview("update", table, tokens, {
     assignments,
+    assignmentOffsets,
     condition,
-    dangerous: whereIndex < 0,
+    dangerous: !condition,
   });
 }
 
@@ -355,19 +405,29 @@ function basePreview(kind, table, tokens, details) {
 
 function enrichWithSchema(preview, schemas) {
   if (preview.kind === "create") return preview;
-  const schema = schemas.get(normalizeTableName(preview.lookupName))
-    || schemas.get(normalizeTableName(lastTableNamePart(preview.lookupName)))
-    || [];
+  const definition = schemas.get(preview.lookupName);
+  const schema = definition?.columns || [];
 
   if (preview.kind === "insert") {
-    const names = preview.explicitColumns.length
-      ? preview.explicitColumns
-      : schema.slice(0, preview.rows[0]?.length || 0).map(column => column.name);
-    const columns = names.map((name, index) => {
-      const schemaColumn = schema.find(column => normalizeIdentifier(column.name) === normalizeIdentifier(name));
-      return schemaColumn || { name: name || `#${index + 1}`, type: "", constraints: [] };
+    preview.generation = definition?.start;
+    const names = preview.explicitColumns;
+    const expected = names.length || schema.length || preview.rows[0]?.length || 0;
+    let width = expected;
+    const issueRows = [];
+    preview.rows.forEach((row, index) => {
+      width = Math.max(width, row.length);
+      if (row.length !== expected || row.includes("")) issueRows.push(index + 1);
     });
-    return { ...preview, columns };
+    if (!names.length && width === schema.length) {
+      return { ...preview, columns: schema, issueRows };
+    }
+    const columns = Array.from({ length: width }, (_, index) => {
+      if (!names.length && schema[index]) return schema[index];
+      const name = names[index];
+      return (name && definition?.byName.get(normalizeIdentifier(name)))
+        || { name: name || `#${index + 1}`, type: "", constraints: [] };
+    });
+    return { ...preview, columns, issueRows };
   }
 
   if (preview.kind === "update") {
@@ -381,7 +441,7 @@ function enrichWithSchema(preview, schemas) {
   return { ...preview, columns: schema };
 }
 
-function readQualifiedName(tokens, startIndex) {
+export function readQualifiedName(tokens, startIndex) {
   const first = tokens[startIndex];
   if (!isNameToken(first)) return null;
   const parts = [first];
@@ -392,7 +452,8 @@ function readQualifiedName(tokens, startIndex) {
   }
   return {
     displayName: parts.map(token => token.raw).join(""),
-    lookupName: parts.filter(token => token.raw !== ".").map(token => token.value).join("."),
+    // Preserve part boundaries so "sales.users" cannot match sales.users.
+    lookupName: JSON.stringify(parts.filter(token => token.raw !== ".").map(token => token.value.toLowerCase())),
     start: first.start,
     end: parts.at(-1).end,
     nextIndex: index,
@@ -413,7 +474,7 @@ function matchingParenthesis(tokens, openIndex) {
   return -1;
 }
 
-function splitTopLevel(tokens, separator) {
+function splitTopLevel(tokens, separator, keepEmpty = false) {
   const groups = [];
   let depth = 0;
   let start = 0;
@@ -421,11 +482,11 @@ function splitTopLevel(tokens, separator) {
     if (token.raw === "(") depth += 1;
     if (token.raw === ")") depth -= 1;
     if (depth === 0 && token.raw === separator) {
-      if (index > start) groups.push(tokens.slice(start, index));
+      if (keepEmpty || index > start) groups.push(tokens.slice(start, index));
       start = index + 1;
     }
   });
-  if (start < tokens.length) groups.push(tokens.slice(start));
+  if (keepEmpty || start < tokens.length) groups.push(tokens.slice(start));
   return groups;
 }
 
@@ -434,20 +495,12 @@ function sourceSlice(source, tokens) {
   return source.slice(tokens[0].start, tokens.at(-1).end).trim();
 }
 
-function keyword(token) {
+export function keyword(token) {
   return token?.type === "word" ? token.value.toUpperCase() : "";
-}
-
-function normalizeTableName(name) {
-  return String(name || "").toLocaleLowerCase();
 }
 
 function normalizeIdentifier(name) {
   return String(name || "")
     .replace(/^[`"\[]|[`"\]]$/gu, "")
     .toLocaleLowerCase();
-}
-
-function lastTableNamePart(name) {
-  return String(name || "").split(".").at(-1) || "";
 }

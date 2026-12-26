@@ -1,3 +1,4 @@
+import { withMemoryReservation } from './largeFileMemory.js';
 import { prepareFile, createDocumentEntry, installDocumentEntry, disposeDocumentEntry } from './documentEntry.js';
 import { convertLineEnding, saveEncoding, redecode } from './formatOperations.js';
 import { togglePin, moveDocument, rememberClosed, reopenClosed, closeTabs } from './tabOperations.js';
@@ -9,7 +10,7 @@ import { FileNavigationHistory } from './FileNavigationHistory.js';
 import { runFileRename, applyRenameDocuments } from './workspaceRenameDocuments.js';
 import { closeWorkspaceTrashDocuments } from './workspaceTrashDocuments.js';
 import { runWorkspaceReplace } from './workspaceReplaceDocuments.js';
-import { MAX_TABS, makeTabRoom } from './tabCapacity.js';
+import { MAX_TABS, makeTabRoom, canAutomaticallyClose } from './tabCapacity.js';
 
 export { MAX_TABS } from './tabCapacity.js';
 
@@ -22,6 +23,7 @@ export class DocumentSession {
     this.entries = new Map();
     this.listeners = new Set();
     this.beforeRemoveListeners = new Set();
+    this.automaticCloseGuards = new Set();
     this.saves = new Map();
     this.opening = new Map();
     this.saveKinds = new Map();
@@ -52,6 +54,11 @@ export class DocumentSession {
   subscribeBeforeRemove = (listener) => {
     this.beforeRemoveListeners.add(listener);
     return () => this.beforeRemoveListeners.delete(listener);
+  };
+
+  subscribeAutomaticCloseGuard = (guard) => {
+    this.automaticCloseGuards.add(guard);
+    return () => this.automaticCloseGuards.delete(guard);
   };
 
   getSnapshot = () => this.snapshot;
@@ -86,17 +93,21 @@ export class DocumentSession {
     return this.add({ id: this.makeId(), name: `Untitled-${++this.untitledCount}`, text: '', welcome });
   }
 
-  async createDocument(file, { replaceWelcome = false, onAccepted = () => {} } = {}) {
+  async createDocument(file, { replaceWelcome = false, onAccepted = () => {}, protectedIds = [], activate = true } = {}) {
     if (this.disposed || this.entries.has(file.id)) throw { code: 'documentChanged' };
-    const prepared = createDocumentEntry(this, file.streamBytes != null || file.draft ? await prepareFile(this, file) : file);
+    const prepared = file.streamBytes != null || file.draft
+      ? await withMemoryReservation(this, file, async () => createDocumentEntry(this, await prepareFile(this, file)))
+      : createDocumentEntry(this, file);
     const install = async () => {
       if (this.disposed || this.entries.has(file.id)) throw { code: 'documentChanged' };
-      const initial = replaceWelcome && [...this.entries.values()].find(({ metadata }) =>
-        metadata.welcome && !metadata.dirty && !metadata.path && !metadata.pinned);
+      const preservedIds = activate ? protectedIds : [...protectedIds, this.activeId];
+      const initial = activate && replaceWelcome && [...this.entries.values()].find(({ metadata }) =>
+        metadata.welcome && !metadata.dirty && !metadata.path && !metadata.pinned
+          && canAutomaticallyClose(this, metadata.id, preservedIds));
       if (initial) this.remove(initial.metadata.id);
-      else if (this.entries.size >= MAX_TABS) await makeTabRoom(this);
+      else if (this.entries.size >= MAX_TABS) await makeTabRoom(this, preservedIds);
       if (this.disposed || this.entries.has(file.id)) throw { code: 'documentChanged' };
-      installDocumentEntry(this, prepared);
+      installDocumentEntry(this, prepared, { activate });
       onAccepted(prepared);
       this.publish();
       return file.id;
@@ -121,6 +132,7 @@ export class DocumentSession {
 
   activate(id) {
     if (!this.entries.has(id)) return;
+    if (id !== this.activeId && this.entries.get(this.activeId)?.finishEditing?.() === false) return;
     this.activeId = id;
     this.publish();
   }
@@ -164,7 +176,7 @@ export class DocumentSession {
         throw { code: 'documentChanged' };
       }
       if (this.entries.has(file.id)) {
-        this.activate(file.id);
+        if (options.activate !== false) this.activate(file.id);
         continue;
       }
       const existingOpen = this.opening.get(file.id);
@@ -174,6 +186,7 @@ export class DocumentSession {
       try { await opening; }
       catch (error) {
         if (!this.entries.has(file.id)) await this.platform.releaseDocument(file.id);
+        if (error.code === 'largeFileDeferred') continue;
         if (error.code === 'tabLimit') {
           errors.push({ ...error, detail: file.name });
           continue;
@@ -186,6 +199,7 @@ export class DocumentSession {
   }
 
   save(id, options) {
+    if (!options?.automatic && this.entries.get(id)?.finishEditing?.() === false) return Promise.resolve(false);
     if (this.fileRenamePending) {
       if (options?.automatic) return Promise.resolve({ saved: false, warning: null });
       const entry = this.entries.get(id);
@@ -199,6 +213,7 @@ export class DocumentSession {
   closeWorkspaceTrashDocuments(captured, ids, options) { return closeWorkspaceTrashDocuments(this, captured, ids, options); }
 
   async approveClose(id, decide) {
+    if (this.entries.get(id)?.finishEditing?.() === false) return false;
     const entry = this.entries.get(id);
     if (!entry) return true;
     if (this.saves.has(id)) await this.saves.get(id);
@@ -274,5 +289,6 @@ export class DocumentSession {
     [...this.entries.keys()].forEach((id) => this.remove(id));
     this.listeners.clear();
     this.beforeRemoveListeners.clear();
+    this.automaticCloseGuards.clear();
   }
 }

@@ -8,6 +8,8 @@ export function useEditorSearch({ session, split, runtime, onReplacementComplete
   callbacks.current = { split, onReplacementCompleted };
   const lease = getStableResource(holder, [session], () => new EditorSearchController({ session,
     getTarget: () => callbacks.current.split.resolveTarget(),
+    getGroupCount: () => callbacks.current.split.controller?.visibleRoles?.().length
+      ?? (callbacks.current.split.secondaryId ? 2 : 1),
     getBlocked: () => runtime.current.blocked,
 
     storage: safeStorage(), onExtracted: () => callbacks.current.split.focus('primary'), captureInputFocus: captureSearchInputFocus,

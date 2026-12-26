@@ -9,7 +9,7 @@ const bindings = new Map([...source.matchAll(/item\(\s*"([\w-]+)",\s*label\([^)]
   .map(([, id, binding]) => [id, binding]));
 
 for (const platform of ['MacIntel', 'Win32', 'Linux x86_64']) {
-  test(`${platform}: all 39 help entries match actual native menu shortcuts without collisions`, () => {
+  test(`${platform}: every help entry matches actual native menu shortcuts without collisions`, () => {
     const mac = platform === 'MacIntel', rows = shortcutSections(platform).flatMap(group => group.items);
     assert.deepEqual(rows.map(row => row.id), [...shortcutCases.map(([id]) => id), 'script-slots']);
     const used = new Set();

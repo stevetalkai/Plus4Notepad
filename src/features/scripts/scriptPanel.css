@@ -1,4 +1,5 @@
 .script-panel.app-dialog {
+  z-index: 90;
   position: fixed; inset: 0; margin: auto; width: min(570px, calc(100vw - 48px));
   height: min(650px, calc(100vh - 48px)); min-width: 0; max-width: none;
   padding: 20px; border-radius: var(--radius-xl); background: color-mix(in srgb, var(--script) 3%, var(--dialog));

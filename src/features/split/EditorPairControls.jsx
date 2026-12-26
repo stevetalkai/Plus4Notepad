@@ -1,17 +1,20 @@
-import { ArrowLeftRight, ArrowUpDown, Columns2 } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import { t } from '../../i18n/zh-Hans.js';
+import { EditorDiffIcon } from './EditorDiffIcon.jsx';
 
-export function EditorPairControls({ first, second, direction, split, busy, onAction }) {
-  const controller = split.controller ?? split;
-  const a = controller.documentForRole(['primary', 'secondary', 'tertiary', 'quaternary'][first - 1]);
-  const b = controller.documentForRole(['primary', 'secondary', 'tertiary', 'quaternary'][second - 1]);
-  const disabled = busy || !a || !b || a === b;
-  const Swap = direction === 'rows' ? ArrowUpDown : ArrowLeftRight;
-  const label = `${t('app.editor_group_number_placeholder', { group: first })} / ${t('app.editor_group_number_placeholder', { group: second })}`;
-  return <div className="editor-pair-controls" onPointerDown={event => event.stopPropagation()}>
-    <button disabled={disabled} title={`${t('app.compare')} · ${label}`} aria-label={`${t('app.compare')} · ${label}`}
-      onClick={() => onAction('compare-groups', undefined, { first, second })}><Columns2 size={13} /></button>
-    <button disabled={disabled} title={`${t('app.split_swap')} · ${label}`} aria-label={`${t('app.split_swap')} · ${label}`}
-      onClick={() => onAction('swap-groups', undefined, { first, second })}><Swap size={13} /></button>
+export function EditorPairControls({ pair, sources, busy, onAction }) {
+  const row = pair.axis === 'row';
+  const label = key => `${t(key)} (${pair.first} ${row ? '↕' : '↔'} ${pair.second})`;
+  const run = action => onAction(`editor-pair-${action}`, undefined,
+    { first: pair.first, second: pair.second, firstId: sources.firstId, secondId: sources.secondId });
+  return <div className={`editor-pair-controls is-${pair.axis}`} style={pair.cell}>
+    <div className="editor-pair-actions">
+      <button type="button" className="editor-pane-action editor-pane-diff-action" disabled={busy || !sources}
+        title={label('app.editor_group_compare')} aria-label={label('app.editor_group_compare')}
+        onClick={() => run('compare')}><EditorDiffIcon /></button>
+      <button type="button" className="editor-pane-action" disabled={busy || !sources}
+        title={label('app.editor_group_swap')} aria-label={label('app.editor_group_swap')}
+        onClick={() => run('swap')}><ArrowLeftRight size={15} style={row ? { transform: 'rotate(90deg)' } : undefined} /></button>
+    </div>
   </div>;
 }

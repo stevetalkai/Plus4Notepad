@@ -82,7 +82,7 @@ export class ExternalOpenFilesController {
   }
   async readDocument(active) {
     active.existingIds = new Set(this.session.entries.keys());
-    this.onDocumentOpening();
+    if (await this.onDocumentOpening() === false) { this.suspend(); return; }
     const file = await this.platform.openExternalDocument(active.item.id);
     if (this.disposed || this.session.disposed) {
       await releaseUnacceptedExternalDocument(this.session, file, active.existingIds);
@@ -108,7 +108,7 @@ export class ExternalOpenFilesController {
     try {
       if (active.item.kind === 'document') await this.readDocument(active);
       else if (active.item.kind === 'directory') {
-        await this.openWorkspace(active.item.id);
+        if (await this.openWorkspace(active.item.id) === false) { this.suspend(); return; }
         active.phase = 'acknowledged';
       } else if (active.item.kind === 'skippedDirectory') {
         // One notice for the folders of the same request, as in fixed main.

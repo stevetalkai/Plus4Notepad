@@ -14,7 +14,7 @@ function fixture(t, restoring = false) {
   return { session, controller, split, add };
 }
 
-test('shared JSON/YAML preview follows the real primary and retains a close across tab changes without replacing models or undo', async t => {
+test('per-tab JSON/YAML preview follows the real primary and retains a close across tab changes without replacing models or undo', async t => {
   const { session, controller, split, add } = fixture(t);
   add('yaml', 'settings.yaml', 'value: 1\n'); add('json', 'settings.jsonc', '{"value":1}'); session.activate('yaml');
   const yaml = session.getBuffer('yaml'), json = session.getBuffer('json');
@@ -24,7 +24,7 @@ test('shared JSON/YAML preview follows the real primary and retains a close acro
   assert.equal(split.onFocus('secondary'), true); assert.equal(split.resolveTarget().documentId, 'json');
   controller.connect(); assert.equal(controller.getSnapshot().documentId, 'yaml');
   assert.equal(structuredPreviewKind(session.entries.get('yaml')), 'yaml');
-  controller.close(); session.activate('json'); assert.equal(controller.getSnapshot().enabled, false);
+  controller.close(); session.activate('json'); assert.equal(controller.getSnapshot().enabled, true);
   session.activate('yaml'); assert.equal(controller.getSnapshot().enabled, false);
   editModel(yaml, { startLineNumber: 1, startColumn: 8, endLineNumber: 1, endColumn: 9 }, '2');
   const version = yaml.getAlternativeVersionId(); controller.toggle(); controller.close();
@@ -36,7 +36,7 @@ test('shared JSON/YAML preview follows the real primary and retains a close acro
   assert.equal(controller.getSnapshot().enabled, true); assert.equal(controller.getSnapshot().documentId, 'json');
 });
 
-test('YAML restoration, exact size limits, Save As and unsupported primary keep the shared preview preference accurate', t => {
+test('YAML restoration, exact size limits, Save As and unsupported primary keep the per-tab preview preference accurate', t => {
   const { session, controller, split, add } = fixture(t, true);
   add('yaml', 'settings.yml', 'value: 1\n'); const entry = session.entries.get('yaml'), model = entry.buffer;
   controller.connect(); assert.equal(controller.getSnapshot().available, false);
@@ -48,7 +48,8 @@ test('YAML restoration, exact size limits, Save As and unsupported primary keep 
   model.getValueLength = () => 9; model.getLineCount = () => 50001; session.publish();
   assert.equal(controller.getSnapshot().available, false);
   model.getLineCount = () => 2; session.publish(); assert.equal(controller.getSnapshot().available, true);
-  assert.equal(controller.getSnapshot().enabled, false);
+  assert.equal(controller.getSnapshot().enabled, true);
+  controller.close();
   entry.metadata.path = '/saved/settings.yml'; session.publish(); assert.equal(controller.getSnapshot().enabled, true);
   split.connect(); split.open('yaml'); add('plain', 'notes.txt', 'ordinary text');
   assert.equal(controller.getSnapshot().available, false); assert.equal(controller.toggle(), false);

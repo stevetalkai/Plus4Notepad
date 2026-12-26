@@ -1,17 +1,20 @@
 // 流式文档的搜索 / 替换会话：把 searchEngine 的各个对外操作改成分片异步执行，并按现有消息格式回报。
 // 由 searchEngine.js 在模型是流式模型时调用；普通文档完全不经过这里。
 //
-// 回报格式沿用 searchResult / searchMatches，新增字段都是可选的（Swift 侧缺省即旧行为）：
+// 回报格式沿用 searchResult / searchMatches，新增字段都是可选的：
 //   searchResult  + isStreamed, isTruncated, totalIsKnown, outcome("complete" | "tooManyMatches" | "stale"), matchLimit, scan
 //   searchMatches + isStreamed, limitReached, matchLimit, scan；每行可带 previewColumnOffset（行预览被截取时）
 //   searchProgress（新消息）{ action, scannedLines, totalLines, matchesFound, finished? }
 //
 // 同一时刻只有一个任务：新操作、取消、面板关闭、文档切换 / 关闭都会作废旧任务。被作废的任务不再回报
-// searchResult / searchMatches；若它已经让 Swift 显示过进度，或因切换文档、模型释放而中止，则补一条
-// searchProgress { finished: true } 让 Swift 收起进度条。
+// searchResult / searchMatches；若它已经让界面 显示过进度，或因切换文档、模型释放而中止，则补一条
+// searchProgress { finished: true } 让界面 收起进度条。
+import { replacementTemplate } from "../searchReplacement.js";
+import { buildSearchRow, RESULT_ROWS } from "../searchResultRow.js";
 import {
   STREAMED_SEARCH_MAX_MATCHES,
   ScanStatus,
+  comparePositions,
   createFindMatchesMatcher,
   createLineMatcher,
   indexOfRange,
@@ -28,11 +31,9 @@ export const STREAMED_SELECT_ALL_MAX_MATCHES = 10000;
 const SELECT_ALL_MAX_TEXT_LENGTH = 10000;
 /** 判断「当前选区是否就是一条命中」时最多看的行数。 */
 const SELECTION_PROBE_MAX_LINES = 1000;
-/** 查找全部的行预览：超过这么长的行只截取命中附近一段。 */
-const ROW_PREVIEW_MAX_LENGTH = 1000;
-const ROW_PREVIEW_CONTEXT_BEFORE = 200;
 const PROGRESS_INTERVAL_MS = 100;
 const MAX_RESTARTS = 3;
+const CHECKPOINT_STRIDE = 2048;
 const RESTART = Symbol("restart");
 const ABORTED = Symbol("aborted");
 const USUAL_WORD_SEPARATORS = "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?";
@@ -41,12 +42,11 @@ export function createStreamedSearchSession({
   editor,
   postToNative,
   emitError,
-  resolveReplacementText,
-  buildReplacementRegex,
   matchMultiKeywordLine,
   revealRange,
   options = {},
 }) {
+  const rowLimit = options.maxMatches ?? RESULT_ROWS;
   const maxMatches = options.maxMatches ?? STREAMED_SEARCH_MAX_MATCHES;
   const selectAllMax = options.selectAllMaxMatches ?? STREAMED_SELECT_ALL_MAX_MATCHES;
   const previewDebounceMs = options.previewDebounceMs ?? 150;
@@ -82,7 +82,7 @@ export function createStreamedSearchSession({
     }
     if (active && (!actions || actions.includes(active.action))) {
       active.cancelled = true;
-      // 已经让 Swift 显示了进度的任务：告诉它收起（这不是结果回报）。
+      // 已经让界面 显示了进度的任务：告诉它收起（这不是结果回报）。
       if (active.progressPosted) {
         postToNative("searchProgress", { action: active.action, finished: true });
       }
@@ -94,7 +94,7 @@ export function createStreamedSearchSession({
 
   const configKey = (config) => JSON.stringify([config.query, config.isRegex, config.matchCase, config.mode, config.tokens || null]);
 
-  const buildMatcher = (config) => {
+  const buildMatcher = (config, expand = null) => {
     if (config.mode === "multiKeywordLine") {
       return createLineMatcher((lineText, lineNumber, model) => {
         const match = matchMultiKeywordLine(lineText, config.tokens, config.matchCase);
@@ -105,7 +105,7 @@ export function createStreamedSearchSession({
         return { startLineNumber: lineNumber, startColumn, endLineNumber: lineNumber, endColumn };
       });
     }
-    return createFindMatchesMatcher({ query: config.query, isRegex: config.isRegex, matchCase: config.matchCase });
+    return createFindMatchesMatcher({ query: config.query, isRegex: config.isRegex, matchCase: config.matchCase, expand });
   };
 
   const postProgress = (task, scannedLines, totalLines, matchesFound) => {
@@ -193,7 +193,7 @@ export function createStreamedSearchSession({
           const outcome = await body(task);
           if (outcome !== RESTART) {
             if (outcome === ABORTED && active === task && !task.cancelled) {
-              // 不是被显式取消，而是切换了文档或模型被释放：告诉 Swift 进度可以收起了。
+              // 不是被显式取消，而是切换了文档或模型被释放：通知界面 进度可以收起了。
               postToNative("searchProgress", { action, finished: true });
             }
             return;
@@ -219,7 +219,7 @@ export function createStreamedSearchSession({
   };
 
   /** 当前选区本身是否就是一条命中（只看选区所在的若干行）。 */
-  const selectionIsMatch = (model, matcher, selection) => {
+  const selectedMatch = (model, matcher, selection) => {
     if (!selection) return false;
     if (selection.endLineNumber - selection.startLineNumber > SELECTION_PROBE_MAX_LINES) return false;
     const found = matcher.find(model, {
@@ -228,7 +228,8 @@ export function createStreamedSearchSession({
       endLineNumber: selection.endLineNumber,
       endColumn: model.getLineMaxColumn(selection.endLineNumber),
     }, Infinity);
-    return found.some((range) => rangesEqual(range, selection));
+    for (const range of found) if (rangesEqual(range, selection)) return range;
+    return null;
   };
 
   const currentSelection = () => {
@@ -241,30 +242,61 @@ export function createStreamedSearchSession({
     } : null;
   };
 
-  const rememberScan = (model, config, matches, truncated) => {
-    cache = { model, key: configKey(config), versionId: model.getVersionId(), matches, truncated };
-  };
-
-  /** 用缓存给一条命中定位「第几个 / 共几个」；缓存过期或命中在上限之外时返回未知。 */
-  const positionInCache = (model, config, range) => {
-    if (!cache || cache.model !== model || cache.key !== configKey(config) || cache.versionId !== model.getVersionId()) {
-      return { currentMatch: 0, totalMatches: 0, totalIsKnown: false, isTruncated: false };
-    }
-    const index = range ? indexOfRange(cache.matches, range) : -1;
-    return {
-      currentMatch: index + 1,
-      totalMatches: cache.matches.length,
-      totalIsKnown: true,
-      isTruncated: cache.truncated,
-    };
-  };
-
-  /** 收集最多 maxMatches 条命中，多扫一条用来判断是否超限。 */
-  const collectAll = async (task, matcher, onMatch) => {
-    const result = await forward(task, matcher, { limit: maxMatches + 1, onMatch });
+  // 完整计数只保留一页结果和稀疏定位点。即使点击结果列表之外的行，
+  // 也只需要从最近的定位点起算，就能确定下一处在全文中的序号。
+  const countAll = async (task, config, matcher, selection, onMatch) => {
+    const checkpoints = [];
+    let selected = 0;
+    let last = null;
+    const result = await forward(task, matcher, {
+      retainLimit: rowLimit,
+      onMatch(range, number) {
+        if ((number - 1) % CHECKPOINT_STRIDE === 0) checkpoints.push({ range, number });
+        if (rangesEqual(range, selection)) selected = number;
+        last = range;
+        onMatch?.(range);
+      },
+    });
     if (result === RESTART || result === ABORTED) return result;
-    const truncated = result.matches.length > maxMatches;
-    return { matches: truncated ? result.matches.slice(0, maxMatches) : result.matches, truncated };
+    if (!isLive(task)) return ABORTED;
+    const { model } = task;
+    cache = {
+      model, key: configKey(config), versionId: model.getVersionId(), checkpoints,
+      matches: result.matches, totalMatches: result.matchCount, last,
+    };
+    return { matches: result.matches, total: result.matchCount, selected };
+  };
+
+  const positionInCache = async (task, config, target) => {
+    const { model } = task;
+    if (!cache || cache.model !== model || cache.key !== configKey(config) || cache.versionId !== model.getVersionId()) {
+      return { currentMatch: 0, totalMatches: 0, totalIsKnown: false };
+    }
+    const { matches, totalMatches, checkpoints, last } = cache;
+    let currentMatch = indexOfRange(matches, target) + 1;
+    if (rangesEqual(last, target)) currentMatch = totalMatches;
+    if (!currentMatch && cache.current && rangesEqual(cache.current.range, currentSelection())) {
+      currentMatch = cache.current.number + (task.action === "next" ? 1 : -1);
+    }
+    if (!currentMatch && checkpoints.length) {
+      const point = rangeStart(target);
+      let low = 0, high = checkpoints.length;
+      while (low + 1 < high) {
+        const mid = (low + high) >>> 1;
+        if (comparePositions(rangeStart(checkpoints[mid].range), point) <= 0) low = mid;
+        else high = mid;
+      }
+      const { range, number } = checkpoints[low];
+      const result = await forward(task, buildMatcher(config), {
+        from: rangeStart(range), toLine: point.lineNumber, retainLimit: 0, limit: CHECKPOINT_STRIDE,
+        onMatch(hit, offset) {
+          if (rangesEqual(hit, target)) currentMatch = number + offset - 1;
+        },
+      });
+      if (result === RESTART || result === ABORTED) return result;
+    }
+    if (isLive(task) && currentMatch > 0) cache.current = { range: target, number: currentMatch };
+    return { currentMatch, totalMatches };
   };
 
   /** 从 `from` 向后找第一条（跳过 skipRange）；到文件尾后从头回绕到起点所在行。 */
@@ -300,24 +332,24 @@ export function createStreamedSearchSession({
       runTask("preview", model, async (task) => {
         const matcher = buildMatcher(config);
         // 与普通文档一致：选区已是一条命中就停在原处，否则跳到第一条命中（找到即跳，不等扫完）。
-        const keepSelection = selectionIsMatch(model, matcher, currentSelection());
+        const selection = currentSelection();
+        const keepSelection = selectedMatch(model, matcher, selection);
         let revealed = keepSelection;
-        const result = await collectAll(task, matcher, (range) => {
+        const result = await countAll(task, config, matcher, selection, (range) => {
           if (!revealed && isLive(task)) {
             revealed = true;
             revealRange(model, config, range);
           }
         });
         if (result === RESTART || result === ABORTED) return result;
-        rememberScan(model, config, result.matches, result.truncated);
-        const total = result.matches.length;
+        const total = result.total;
         let current = 0;
         if (total > 0) {
-          current = keepSelection ? indexOfRange(result.matches, currentSelection()) + 1 : 1;
+          current = keepSelection ? result.selected : 1;
         } else {
           revealRange(model, config, null);
         }
-        emitStreamedResult(task, { totalMatches: total, currentMatch: current, isTruncated: result.truncated });
+        emitStreamedResult(task, { totalMatches: total, currentMatch: current });
         return undefined;
       });
     };
@@ -348,65 +380,43 @@ export function createStreamedSearchSession({
     return finishNavigation(task, model, config, target);
   });
 
-  const finishNavigation = (task, model, config, target) => {
+  const finishNavigation = async (task, model, config, target) => {
     if (!target) {
       revealRange(model, config, null);
       emitStreamedResult(task, { totalMatches: 0, currentMatch: 0 });
       return undefined;
     }
+    const position = await positionInCache(task, config, target);
+    if (position === RESTART || position === ABORTED) return position;
+    if (!isLive(task)) return ABORTED;
     revealRange(model, config, target);
-    emitStreamedResult(task, positionInCache(model, config, target));
+    emitStreamedResult(task, position);
     return undefined;
   };
 
   // MARK: 查找全部
 
-  const buildRow = (model, range, index) => {
-    const lineNumber = range.startLineNumber;
-    const line = model.getLineContent(lineNumber) || "";
-    const startColumn = Math.max(1, range.startColumn);
-    let endColumn = range.endLineNumber === lineNumber ? range.endColumn : line.length + 1;
-    if (endColumn <= startColumn) endColumn = startColumn + 1;
-    const row = { id: `${lineNumber}:${startColumn}-${endColumn}:${index}`, lineNumber, startColumn, endColumn, lineText: line };
-    if (line.length > ROW_PREVIEW_MAX_LENGTH) {
-      // 超长行只截命中附近一段，前面补「…」；previewColumnOffset 让 Swift 仍能高亮命中位置。
-      const windowStart = Math.max(0, startColumn - 1 - ROW_PREVIEW_CONTEXT_BEFORE);
-      const windowEnd = Math.min(line.length, windowStart + ROW_PREVIEW_MAX_LENGTH);
-      const prefix = windowStart > 0 ? "…" : "";
-      row.lineText = prefix + line.slice(windowStart, windowEnd) + (windowEnd < line.length ? "…" : "");
-      row.previewColumnOffset = windowStart - prefix.length;
-    }
-    return row;
-  };
-
   const collect = (model, config) => runTask("collect", model, async (task) => {
     const matcher = buildMatcher(config);
-    const result = await collectAll(task, matcher);
+    const result = await countAll(task, config, matcher, currentSelection());
     if (result === RESTART || result === ABORTED) return result;
-    rememberScan(model, config, result.matches, result.truncated);
-    const selection = currentSelection();
-    const index = selection ? indexOfRange(result.matches, selection) : -1;
-    const total = result.matches.length;
-    emitStreamedResult(task, {
-      totalMatches: total,
-      currentMatch: total === 0 ? 0 : Math.max(index, 0) + 1,
-      isTruncated: result.truncated,
-    });
+    const { total, selected } = result;
+    emitStreamedResult(task, { totalMatches: total, currentMatch: selected || (total ? 1 : 0) });
     postToNative("searchMatches", {
       totalMatches: total,
-      isTruncated: result.truncated,
-      limitReached: result.truncated,
+      isTruncated: total > result.matches.length,
+      limitReached: false,
       isStreamed: true,
-      matchLimit: maxMatches,
+      matchLimit: rowLimit,
       scan: scanSummary(task),
-      matches: result.matches.map((range, rowIndex) => buildRow(model, range, rowIndex)),
+      matches: result.matches.map((range, rowIndex) => buildSearchRow(model, range, rowIndex)),
     });
     return undefined;
   });
 
   // MARK: 替换
 
-  const rejectWhileSaving = (model, operation) => {
+  const rejectWhileSaving = () => {
     if (!editor.getRawOptions?.().readOnly) return false;
     emitError({ localizationKey: "app.error.largeFileAction" });
     return true;
@@ -415,9 +425,9 @@ export function createStreamedSearchSession({
   const replaceOne = (model, config) => {
     if (rejectWhileSaving(model, "replaceOne")) return Promise.resolve();
     return runTask("replaceOne", model, async (task) => {
-      const matcher = buildMatcher(config);
+      const matcher = buildMatcher(config, replacementTemplate(config));
       const selection = currentSelection();
-      let target = selectionIsMatch(model, matcher, selection) ? selection : null;
+      let target = selectedMatch(model, matcher, selection);
       if (!target) {
         const found = await findForwardWrapping(task, matcher, selection ? rangeStart(selection) : { lineNumber: 1, column: 1 }, null);
         if (found === RESTART || found === ABORTED) return found;
@@ -428,8 +438,7 @@ export function createStreamedSearchSession({
         return undefined;
       }
       if (rejectWhileSaving(model, "replaceOne")) return undefined;
-      const replacement = resolveReplacementText(model.getValueInRange(target), config, { global: true });
-      if (replacement === null) return undefined;
+      const replacement = target.replacement ?? config.replaceText;
       model.pushEditOperations([], [{ range: target, text: replacement }], () => null);
 
       // 定位到替换点之后的下一条命中（与普通文档一样替换后停在下一条上）。
@@ -449,12 +458,12 @@ export function createStreamedSearchSession({
 
   /** 全部替换：先分片收集；超过上限整体拒绝（不做半截替换）；否则一次 pushEditOperations，成为单个撤销步。 */
   const replaceAll = (model, config) => {
-    if (rejectWhileSaving(model, "replaceAll")) return Promise.resolve();
+    if (rejectWhileSaving()) return Promise.resolve({ replacedCount: 0, cancelled: true });
     return runTask("replaceAll", model, async (task) => {
-      const matcher = buildMatcher(config);
-      const result = await collectAll(task, matcher);
+      const matcher = buildMatcher(config, replacementTemplate(config));
+      const result = await forward(task, matcher, { limit: maxMatches + 1 });
       if (result === RESTART || result === ABORTED) return result;
-      if (result.truncated) {
+      if (result.matches.length > maxMatches) {
         emitStreamedResult(task, {
           outcome: "tooManyMatches",
           totalMatches: maxMatches,
@@ -468,14 +477,7 @@ export function createStreamedSearchSession({
         return undefined;
       }
       if (rejectWhileSaving(model, "replaceAll")) return undefined;
-      const precompiledRegex = buildReplacementRegex(config, { global: true });
-      if (config.isRegex && config.usesRegexReplacement && precompiledRegex === null) return undefined;
-      const edits = [];
-      for (const range of result.matches) {
-        const text = resolveReplacementText(model.getValueInRange(range), config, { global: true, precompiledRegex });
-        if (text === null) return undefined;
-        edits.push({ range, text });
-      }
+      const edits = result.matches.map(range => ({ range, text: range.replacement ?? config.replaceText }));
       model.pushStackElement();
       model.pushEditOperations([], edits, () => null);
       model.pushStackElement();

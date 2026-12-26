@@ -193,7 +193,11 @@ pub(super) fn remove_owned(parent: &Dir, file: &File, name: &OsStr) -> io::Resul
 }
 
 pub(super) fn sync_parent(parent: &Dir) -> io::Result<()> {
-    #[cfg(unix)]
+    // cap-std can hand us an O_PATH descriptor on Linux. Reopen the same
+    // directory relative to that descriptor so fsync has a readable handle.
+    #[cfg(target_os = "linux")]
+    parent.open(".")?.sync_all()?;
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         use std::os::fd::AsRawFd;
         // SAFETY: the directory remains open throughout the synchronous flush.

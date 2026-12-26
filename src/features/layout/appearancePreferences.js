@@ -1,5 +1,6 @@
 import { allowedThemePackId, canSelectThemePack } from '../themes/themeSelection.js';
 import { allowedIconPackId, canSelectIconPack } from '../icons/iconPacks.js';
+import { normalizeToolbarHidden, readToolbarVisibility } from '../toolbar/toolbarVisibility.js';
 
 export const APPEARANCE_KEY = 'notepad-rebuild-appearance-v1';
 
@@ -31,6 +32,9 @@ export function normalizeAppearance(input = {}, dark = false, customThemes = [])
     theme: ['light', 'dark'].includes(saved.theme) ? saved.theme : dark ? 'dark' : 'light',
     themePackId: allowedThemePackId(saved.themePackId, customThemes),
     iconPackId: allowedIconPackId(saved.iconPackId),
+    toolbarHiddenItems: normalizeToolbarHidden(saved.toolbarHiddenItems),
+    toolbarHiddenBeforeCompact: Array.isArray(saved.toolbarHiddenBeforeCompact) ? normalizeToolbarHidden(saved.toolbarHiddenBeforeCompact) : null,
+    toolbarCompactTipSeen: boolean(saved.toolbarCompactTipSeen, false),
     sidebar: boolean(saved.sidebar, true), sidebarWidth: Number.isFinite(saved.sidebarWidth)
       ? Math.min(520, Math.max(200, saved.sidebarWidth)) : 240,
     columnSelection: boolean(saved.columnSelection, false),
@@ -55,7 +59,7 @@ export function readAppearance(storage, dark = false, customThemes = []) {
   let saved;
   try { saved = JSON.parse(storage?.getItem(APPEARANCE_KEY) ?? '{}'); } catch { /* Invalid or unavailable local settings use defaults. */ }
   // Column selection is temporary, as in main; it never survives a restart.
-  return { ...normalizeAppearance(saved, dark, customThemes), columnSelection: false };
+  return { ...normalizeAppearance({ ...readToolbarVisibility(storage), ...saved }, dark, customThemes), columnSelection: false };
 }
 
 export function patchAppearance(current, patch, customThemes = []) {

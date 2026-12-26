@@ -254,6 +254,10 @@ fn source_replaced_by_a_directory_is_rejected_before_any_destination_exists() {
     assert!(!folder.path().join("file copy").exists());
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn an_ancestor_replaced_before_exclusive_create_is_rejected_without_writing_either_tree() {
     let folder = tempfile::tempdir().unwrap();
@@ -276,6 +280,10 @@ fn an_ancestor_replaced_before_exclusive_create_is_rejected_without_writing_eith
     assert!(!folder.path().join("sub/Untitled").exists());
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn root_replaced_after_create_returns_incomplete_and_never_deletes_the_created_file() {
     let folder = tempfile::tempdir().unwrap();

@@ -1,9 +1,10 @@
 import { resolveDrafts, usesDraftFile } from './draftContents.js';
 import { captureOpenTabs } from './sessionRecovery.js';
+import { captureDraftKeys } from './liveDraftCapture.js';
 
 function signature(session) {
-  return JSON.stringify([session.activeId, ...[...session.entries.values()].map(({ metadata: m }) =>
-    [m.id, m.revision, m.dirty, m.version, m.path, m.name, m.pinned, m.eol, m.encoding, m.welcome])]);
+  return JSON.stringify([session.activeId, session.editorGroups, session.comparisonVersion, ...[...session.entries.values()].map(({ metadata: m }) =>
+    [m.id, m.revision, m.path, m.name, m.pinned, m.eol, m.encoding, m.welcome, m.version, m.dirty])]);
 }
 
 // Serialize writes so a slow older response cannot overwrite a newer record.
@@ -15,6 +16,7 @@ export class SessionPersistence {
     this.timer = null;
     this.lastSignature = null;
     this.disposed = false;
+    this.fileDrafts = new Map();
   }
 
   start() {
@@ -34,11 +36,15 @@ export class SessionPersistence {
 
   write() {
     if (this.disposed || !this.session.recoveryReady) return this.queue;
-    const request = captureOpenTabs(this.session);
+    const comparisonState = this.session.comparisonRecovery;
+    const request = captureOpenTabs(this.session, { fileDrafts: this.fileDrafts, comparisonState: this.comparisonState });
+    const keys = captureDraftKeys(this.session);
     this.queue = this.queue.then(async () => {
       try {
-        const saved = resolveDrafts(request);
-        await this.session.platform.saveOpenTabs(saved?.then ? await saved : saved);
+        const ready = resolveDrafts(request);
+        await this.session.platform.saveOpenTabs(ready?.then ? await ready : ready);
+        this.fileDrafts = keys;
+        this.comparisonState = comparisonState;
         this.session.persistenceWarning = null;
       } catch (error) {
         this.session.persistenceWarning = error?.detail ?? error?.message ?? error?.code ?? String(error);

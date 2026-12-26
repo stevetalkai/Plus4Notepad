@@ -1,3 +1,16 @@
+let defaultRenderer;
+
+// Keep Mermaid lazy for documents without diagrams. Preview and export share
+// this single serialized renderer, but each call supplies its own palette.
+export async function renderMermaidDiagrams(container, options = {}) {
+  if (!container) return;
+  const hasCode = container.querySelectorAll("pre > code.language-mermaid").length;
+  const hasRendered = options.repaint && container.querySelectorAll(".markdown-mermaid[data-mermaid-source]").length;
+  if (!hasCode && !hasRendered) return;
+  defaultRenderer ??= import("mermaid").then(({ default: engine }) => createMermaidRenderer(engine));
+  const render = await defaultRenderer;
+  return render(container, options);
+}
 
 export function mermaidThemeConfig(palette, systemIsDark) {
   const config = {
@@ -99,11 +112,4 @@ function createWrapper(code, source) {
   return wrapper;
 }
 
-let renderer;
-export async function renderMermaidDiagrams(...args) {
-  const [container, options] = args;
-  if (!container || (!container.querySelectorAll('pre > code.language-mermaid').length
-    && !(options?.repaint && container.querySelectorAll('.markdown-mermaid[data-mermaid-source]').length))) return;
-  renderer ??= import("mermaid").then(module => createMermaidRenderer(module.default));
-  return (await renderer)(...args);
-}
+

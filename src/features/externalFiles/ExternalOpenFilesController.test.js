@@ -9,6 +9,33 @@ import { getStableResource } from '../editor/reactResourceLifetime.js';
 const item = (id, kind = 'scriptPackage') => ({ id, kind, fileName: `${id}.${kind === 'document' ? 'txt' : 'nppscript'}` });
 const documentFile = id => ({ id, name: `${id}.txt`, path: `/${id}.txt`, text: 'native contents', encoding: 'utf-8' });
 const flushScriptTasks = () => new Promise(resolve => setImmediate(resolve));
+
+test('an asynchronous document-close decision finishes before an external file is read, and cancellation leaves it queued', async () => {
+  const f = await fixture([item('doc', 'document')]), decision = deferred();
+  try {
+    f.controller.onDocumentOpening = () => decision.promise;
+    await f.start();
+    assert.equal(f.calls.order.some(value => value === 'document:doc'), false);
+    decision.resolve(false); await flushScriptTasks();
+    assert.equal(f.calls.order.some(value => value === 'document:doc'), false);
+    assert.deepEqual(f.calls.finishes, []); assert.equal(f.state.files.length, 1);
+    f.controller.onDocumentOpening = async () => true;
+    f.controller.retry(); await flushScriptTasks();
+    assert.deepEqual(f.calls.finishes, ['doc']); assert.equal(f.calls.opened, 1);
+  } finally { f.dispose(); }
+});
+
+test('cancelling independent-file edits also postpones an external workspace without acknowledging or reporting an error', async () => {
+  const f = await fixture([item('folder', 'directory')]); let attempts = 0;
+  try {
+    f.controller.openWorkspace = async () => { attempts++; return false; };
+    await f.start(); assert.equal(attempts, 1);
+    assert.deepEqual(f.calls.finishes, []); assert.deepEqual(f.calls.errors, []);
+    f.controller.openWorkspace = async () => true;
+    f.controller.retry(); await flushScriptTasks(); assert.deepEqual(f.calls.finishes, ['folder']);
+  } finally { f.dispose(); }
+});
+
 async function fixture(files = []) {
   const packages = await packageFixture(), documents = setup();
   const state = { files, blocked: false, errorWait: null, openWait: null, subscribeWait: null, finishError: null, listError: null };

@@ -4,6 +4,7 @@ import { t } from '../../i18n/zh-Hans.js';
 import { desktop } from '../../platform/desktop.js';
 import { AI_LINKS, openAILink } from './aiLinks.js';
 import { providerName } from './aiMessages.js';
+import { guideProviders } from './aiProviderRefresh.js';
 
 // Fixed main FreeAPIGuideSheet: four provider cards in recommended order.
 const PROVIDERS = [
@@ -29,19 +30,20 @@ function CopyValue({ value }) {
       }}>{copied ? <Check size={13} /> : <Copy size={13} />}</button></span>;
 }
 
-export function FreeAPIGuideDialog({ onClose }) {
+export function FreeAPIGuideDialog({ onClose, knownProviders }) {
   const ref = useRef(null);
   useEffect(() => { ref.current.showModal(); }, []);
-  const key = name => t(`app.settings.ai.free_api.${name}`);
+  const providers = guideProviders(PROVIDERS, knownProviders);
+  const key = name => t(`app.settings.ai.free_api.${name}`, { count: providers.length });
   return <dialog className="app-dialog ai-guide-dialog" ref={ref} aria-labelledby="ai-free-guide-title"
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="dialog-heading">
-      <h2 id="ai-free-guide-title"><Gift size={18} />{key('title')}<span className="ai-guide-subtitle">{key('title_sub')}</span></h2>
+      <h2 id="ai-free-guide-title"><Gift size={18} />{key('title')}<span className="ai-guide-subtitle">{t('app.ai_provider_guide.provider_count', { count: providers.length })}</span></h2>
       <button onClick={onClose} aria-label={t('app.dismiss_dialog')}><X size={16} /></button>
     </div>
     <div className="ai-guide-body">
       <p className="ai-guide-section"><strong>{key('section.recommended')}</strong> {key('section.recommended_note')}</p>
-      {PROVIDERS.map((provider, index) => <article key={provider.id} className="ai-guide-card">
+      {providers.map((provider, index) => <article key={provider.id} className="ai-guide-card">
         <div className="ai-guide-card-head">
           <span className="ai-guide-index">{index + 1}</span>
           <span className={`ai-guide-symbol tone-${provider.tone}`}>{provider.symbol}</span>

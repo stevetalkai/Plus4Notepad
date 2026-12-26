@@ -13,7 +13,7 @@ export class ExternalMonitor {
   async check() {
     const session = this.session;
     if (this.running || this.disposed || session.restoring || session.disposed || this.isPaused()) return;
-    const entries = [...session.entries.values()].filter(({ metadata }) => metadata.path && !metadata.saving && !session.diskReads.has(metadata.id));
+    const entries = [...session.entries.values()].filter(({ metadata }) => metadata.path && !metadata.unloaded && !metadata.saving && !session.diskReads.has(metadata.id));
     if (!entries.length) return;
     this.running = true;
     const captures = new Map(entries.map((entry) => [entry.metadata.id, { entry, path: entry.metadata.path, version: entry.metadata.version }]));
@@ -46,10 +46,10 @@ export class ExternalMonitor {
         if (entry.ignoredDiskToken === token) continue;
         const warning = { ...status, token };
         if (status.kind === 'changed' && !entry.metadata.dirty && !this.isPaused() && entry.failedDiskToken !== token) {
-          try { await reloadDiskDocument(session, status.id); continue; }
+          try { await reloadDiskDocument(session, status.id, { automatic: true }); continue; }
           catch (error) {
             if (session.entries.get(status.id) !== entry || entry.metadata.path !== captured.path || entry.metadata.version !== captured.version) continue;
-            if (error.code === 'documentChanged' || error.code === 'documentBusy') setWarning(entry, warning);
+            if (error.code === 'documentChanged' || error.code === 'documentBusy' || error.code === 'largeFileDeferred') setWarning(entry, warning);
             else {
               entry.failedDiskToken = token;
               setWarning(entry, { ...warning, kind: 'unreadable', detail: error.detail ?? error.message ?? error.code });

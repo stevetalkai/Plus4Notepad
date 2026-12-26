@@ -67,6 +67,7 @@
     "allow-read-script-result",
     "allow-cancel-script",
     "allow-open-documents",
+    "allow-physical-memory-bytes",
     "allow-read-document-range",
     "allow-begin-stream-save",
     "allow-append-stream-save",
@@ -147,8 +148,6 @@
     "allow-read-xml-validation",
     "allow-cancel-xml-validation",
     "allow-finish-xml-validation",
-    "allow-release-xml-context",
-    "allow-save-renderer-checkpoint",
-    "allow-take-renderer-recovery"
+    "allow-release-xml-context"
   ]
 }

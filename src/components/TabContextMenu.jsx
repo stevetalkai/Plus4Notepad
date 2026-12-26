@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../i18n/zh-Hans.js';
 import { badgedLabel } from '../extensions.js';
-import { EditorGroupPicker } from '../features/split/EditorGroupPicker.jsx';
+import { EditorGroupItems } from '../features/split/EditorGroupItems.jsx';
 
 // `extraItems` are [action id, label key, disabled, options, badge] from extensions, after the built-in items.
-export function TabContextMenu({ target, document, canReopen, documents, onAction, onDismiss, canPreview = false, previewActive = false, extraItems = [] }) {
+export function TabContextMenu({ target, document, canReopen, documents, onAction, onDismiss, canPreview = false, previewActive = false, extraItems = [], groupsOnly = false }) {
   const ref = useRef(null);
   const [position, setPosition] = useState({ left: target.x, top: target.y });
   useLayoutEffect(() => {
@@ -27,7 +27,6 @@ export function TabContextMenu({ target, document, canReopen, documents, onActio
   const run = (id, options) => { onDismiss(); onAction(id, document.id, options); };
   const items = [
     ['pin', document.pinned ? 'unpin_tab' : 'pin_tab'],
-    ['split-open', 'split_open', document.readOnlyInEditor],
     ['reveal-document', 'reveal_in_file_manager', !document.path],
     ['reveal-workspace-document', 'locate_in_workspace', !document.path],
     ['copy-document-path', 'copy_file_path', !document.path],
@@ -39,7 +38,8 @@ export function TabContextMenu({ target, document, canReopen, documents, onActio
     ...(canPreview ? [['preview', previewActive ? 'hide_preview' : 'preview']] : []),
     ...extraItems,
   ];
-  return <div className="tab-context-menu" role="menu" aria-label={t('app.tab_actions')} ref={ref} style={position}
+  const groups = <EditorGroupItems readOnly={document.readOnlyInEditor} onSelect={group => run('split-open', { group })} />;
+  return <div className="tab-context-menu" role="menu" aria-label={t(groupsOnly ? 'app.open_in_editor_group' : 'app.tab_actions')} ref={ref} style={position}
     onKeyDown={(event) => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
@@ -49,9 +49,9 @@ export function TabContextMenu({ target, document, canReopen, documents, onActio
         : (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
       buttons[next]?.focus();
     }}>
-    {items.map(([id, key, disabled, options, badge]) => <button key={key} role="menuitem" disabled={disabled}
-      onClick={() => run(id, options)}>{badgedLabel({ badge }, t(`app.${key}`))}</button>)}
-    <details><summary>{t('app.open_in_editor_group')}</summary><EditorGroupPicker disabled={document.readOnlyInEditor}
-      onSelect={group => run('open-in-group', { group })} /></details>
+    {groupsOnly ? groups : items.map(([id, key, disabled, options, badge]) => <Fragment key={key}>
+      <button role="menuitem" disabled={disabled} onClick={() => run(id, options)}>{badgedLabel({ badge }, t(`app.${key}`))}</button>
+      {id === 'pin' && groups}
+    </Fragment>)}
   </div>;
 }

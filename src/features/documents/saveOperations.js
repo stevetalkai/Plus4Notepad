@@ -8,7 +8,7 @@ export async function withAutoSavePaused(session, action) {
   finally { session.autoSavePauseCount -= 1; }
 }
 
-export function saveDocument(session, id, { saveAs = false, encoding, automatic = false } = {}) {
+export function saveDocument(session, id, { saveAs = false, encoding, automatic = false, suggestedName } = {}) {
   const notSaved = () => automatic ? { saved: false, warning: null } : false;
   if (session.disposed) return Promise.resolve(notSaved());
   const previous = session.saves.get(id);
@@ -22,7 +22,7 @@ export function saveDocument(session, id, { saveAs = false, encoding, automatic 
           session.saves.delete(id);
           session.saveKinds.delete(id);
         }
-        return session.entries.get(id) === entry ? saveDocument(session, id, { saveAs, encoding }) : false;
+        return session.entries.get(id) === entry ? saveDocument(session, id, { saveAs, encoding, suggestedName }) : false;
       });
       // Close/quit must wait for the user's queued manual request as well.
       session.saves.set(id, queued);
@@ -32,7 +32,7 @@ export function saveDocument(session, id, { saveAs = false, encoding, automatic 
     return previous;
   }
   const entry = session.entries.get(id);
-  if (!entry) return Promise.resolve(notSaved());
+  if (!entry || entry.metadata.unloaded) return Promise.resolve(notSaved());
   const { metadata, buffer } = entry;
   if (automatic && (!metadata.path || !metadata.dirty || metadata.readOnlyInEditor
     || session.saves.size || session.diskReads.has(id) || session.autoSavePauseCount)) {
@@ -42,8 +42,9 @@ export function saveDocument(session, id, { saveAs = false, encoding, automatic 
   const savedRevision = metadata.revision;
   const request = automatic
     ? { id, ...(metadata.streamed ? {} : { text: documentText(entry) }), encoding: metadata.encoding, version: metadata.version }
-    : { id, ...(metadata.streamed ? {} : { text: documentText(entry) }), name: suggestedSaveFileName(entry), saveAs,
+    : { id, ...(metadata.streamed ? {} : { text: documentText(entry) }), name: suggestedName ?? suggestedSaveFileName(entry), saveAs,
       encoding: encoding ?? metadata.encoding, version: metadata.version };
+  if (session.recoveryEpoch) request.recovery = { epoch: session.recoveryEpoch, revision: savedRevision };
   let finish, fail;
   const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   // Register before calling the platform: even a synchronous failure must
@@ -55,7 +56,7 @@ export function saveDocument(session, id, { saveAs = false, encoding, automatic 
   (async () => {
     try {
       const response = metadata.streamed ? await saveBuffer(session.platform, { ...request,
-        name: metadata.name, saveAs: !!saveAs }, entry) : await (automatic ? session.platform.autoSaveDocument(request) : session.platform.saveDocument(request));
+        name: request.name ?? metadata.name, saveAs: !!saveAs }, entry) : await (automatic ? session.platform.autoSaveDocument(request) : session.platform.saveDocument(request));
       const result = automatic && !metadata.streamed ? response?.document : response;
       if (!result || session.disposed || session.entries.get(id) !== entry) return notSaved();
       Object.assign(metadata, { path: result.path, name: result.name, encoding: result.encoding,

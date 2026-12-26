@@ -56,13 +56,15 @@ test('actual list row persists its choice then runs the focused secondary file',
     fixture.split.open('secondary'); fixture.split.onFocus('secondary');
     fixture.scripts.actions.openList(); fixture.render(); assert.equal(fixture.scripts.list.open, true);
     fixture.scripts.actions.closeList();
-    const id = SCRIPT_PLUGINS[1].id; fixture.reply(completed(resultOf({ text: 'primary replacement' })));
+    const id = SCRIPT_PLUGINS[1].id; fixture.reply(completed(resultOf({ text: 'secondary replacement' })));
     await fixture.scripts.actions.runPlugin(id); fixture.render();
     assert.equal(fixture.scripts.panel.selectedId, id); assert.equal(fixture.libraryIO.state.selectedId, id);
     assert.equal(fixture.requests.length, 1); assert.equal(fixture.requests[0].context.text, 'secondary body');
     assert.equal(fixture.scripts.snapshot.preview.inputSnapshot.role, 'secondary');
-    assert.equal(fixture.model.getValue(), 'first\n    foo\nlast');
     assert.equal(fixture.session.getBuffer('secondary').getValue(), 'secondary body');
+    await fixture.scripts.actions.applyPreview();
+    assert.equal(fixture.session.getBuffer('secondary').getValue(), 'secondary replacement');
+    assert.equal(fixture.model.getValue(), 'first\n    foo\nlast');
   } finally { fixture.dispose(); }
 });
 

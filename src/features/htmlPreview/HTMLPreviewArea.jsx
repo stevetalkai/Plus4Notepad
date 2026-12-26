@@ -42,7 +42,7 @@ export function HTMLPreviewArea({ state, controller, split, children, busy = fal
           const next = { ArrowLeft: ratio + .025, ArrowRight: ratio - .025, Home: .2, End: .8 }[event.key];
           if (next !== undefined) { event.preventDefault(); event.stopPropagation(); changeRatio(next); }
         }} />
-      <aside className="html-preview-pane" style={styles.preview} aria-label={t('app.html_preview')} inert={busy || undefined}>
+      <aside className="html-preview-pane preview-shell" style={styles.preview} aria-label={t('app.html_preview')} inert={busy || undefined}>
         <button type="button" className="html-preview-close" disabled={busy} title={t('app.hide_preview')}
           aria-label={t('app.hide_preview')} onClick={controller.close}><X size={14} /></button>
         <HTMLPreviewBoundary resetKey={state.documentId}>

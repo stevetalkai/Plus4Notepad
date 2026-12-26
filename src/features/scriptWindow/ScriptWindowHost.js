@@ -92,7 +92,8 @@ export class ScriptWindowHost {
     }
     this.generation = null;
     this.pendingFrame = null;
-    this.publish({ active: false }); this.getScripts().actions.hidePanel();
+    this.getScripts().actions.hidePanel();
+    this.publish({ active: false });
     this.finishQuitFlush(this.quitWaiter?.id, { accepted: false, error: { code: 'scriptWindowUnavailable' } });
   }
   finishQuitFlush(id, result) {

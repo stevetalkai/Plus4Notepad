@@ -10,20 +10,25 @@ export const shortcutCases = [
   ['move-line-down', 'Shift+Down'], ['join-lines', 'J'], ['comment', '/'],
   ['find', 'F'], ['replace', 'Alt+F'], ['quick-open', 'P'], ['goto-symbol', 'Shift+O'], ['goto-line', 'L'],
   ['workspace-locator', 'Shift+Alt+F'], ['workspace-search', 'Shift+F'],
-  ['zen-mode', 'Shift+K'], ['font-increase', '='], ['font-decrease', '-'], ['font-reset', '0'],
+  ['zen-mode', 'Shift+K'],
+  ['editor-layout-single', 'Shift+F1'], ['editor-layout-columns', 'Shift+F2'],
+  ['editor-layout-rows', 'Shift+F3'], ['editor-layout-grid', 'Shift+F4'],
+  ['editor-group-next', 'Shift+F6'],
+  ['font-increase', '='], ['font-decrease', '-'], ['font-reset', '0'],
   ['toggle-bookmark', 'Alt+K'], ['next-bookmark', 'Shift+Alt+K'],
   ['previous-bookmark', null], ['bookmarks', 'Shift+B'],
 ];
 
 export const browserGlobalIds = new Set(['keyboard-shortcuts', 'commands', 'new', 'open', 'save', 'save-as',
+  'editor-layout-single', 'editor-layout-columns', 'editor-layout-rows', 'editor-layout-grid', 'editor-group-next',
   'close', 'reopen', 'file-info', 'find', 'replace', 'quick-open', 'workspace-locator', 'workspace-search',
   'zen-mode', 'font-increase', 'font-decrease', 'font-reset', 'toggle-bookmark', 'next-bookmark',
   'previous-bookmark', 'bookmarks']);
 
 export function eventForShortcut(binding, platform, patch = {}) {
   const mac = /Mac/.test(platform), parts = binding.split('+'), key = parts.at(-1);
-  const code = /^[A-Z]$/.test(key) ? `Key${key}` : /^[0-9]$/.test(key) ? `Digit${key}`
-    : ({ '/': 'Slash', '=': 'Equal', '-': 'Minus', Up: 'ArrowUp', Down: 'ArrowDown' })[key];
+  const code = /^[A-Z]$/.test(key) ? `Key${key}` : /^[0-9]$/.test(key) ? `Digit${key}` : /^F\d{1,2}$/.test(key) ? key
+    : ({ '/': 'Slash', '=': 'Equal', '-': 'Minus', Up: 'ArrowUp', Down: 'ArrowDown', Right: 'ArrowRight' })[key];
   return { key: key.toLowerCase(), code, ctrlKey: !mac || parts.includes('Ctrl'), metaKey: mac,
     altKey: parts.includes('Alt'), shiftKey: parts.includes('Shift'), isComposing: false, keyCode: 0, repeat: false,
     ...patch };

@@ -5,7 +5,7 @@ import { annotationModel } from '../annotations/annotationTestSupport.js';
 import { StructuredPreviewController } from '../structuredPreview/StructuredPreviewController.js';
 import { documentPreviewKind, primaryPreviewEntry } from './previewTarget.js';
 
-test('JSON and Markdown share the window preference while large Markdown skips automatic preview and tab preview activates its real document', t => {
+test('JSON and Markdown have separate preferences while large Markdown skips automatic preview and tab preview activates its real document', t => {
   const session = new DocumentSession({ createBuffer: file => annotationModel(file.text, file.id), platform: {} });
   const preview = new StructuredPreviewController(session, primaryPreviewEntry);
   t.after(() => { preview.dispose(); session.dispose(); });
@@ -16,7 +16,7 @@ test('JSON and Markdown share the window preference while large Markdown skips a
   preview.connect();
   assert.deepEqual(preview.getSnapshot(), { enabled: false, available: false, documentId: null });
   preview.close(); session.activate('json');
-  assert.equal(preview.getSnapshot().enabled, false);
+  assert.equal(preview.getSnapshot().enabled, true);
   session.activate('markdown'); assert.equal(preview.getSnapshot().enabled, false);
   assert.equal(preview.toggle('json'), true); assert.equal(session.activeId, 'json');
   assert.equal(preview.getSnapshot().enabled, true);

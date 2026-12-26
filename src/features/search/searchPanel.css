@@ -8,6 +8,8 @@
 .search-panel-badge { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: white; border-radius: var(--radius-md); background: linear-gradient(135deg, #9e75fa, #704ceb); box-shadow: 0 3px 8px #805cf03d; }
 .search-panel-heading h2 { font-size: 14px; font-weight: 600; margin: 0; flex: 1; }
 .search-panel-summary { font: 600 11px "SF Mono", Consolas, monospace; font-variant-numeric: tabular-nums; color: white; border-radius: 99px; padding: 4px 10px; background: linear-gradient(135deg, #61a3ff, #3875eb); box-shadow: 0 2px 5px #4785f24d; }
+.search-panel-group { display: inline-block; margin-left: 8px; padding: 3px 7px; border: 1px solid var(--hairline);
+  border-radius: 5px; color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; }
 .search-panel-close { width: 24px; height: 24px; padding: 0; border: 1px solid var(--hairline); background: var(--hover); color: var(--muted); border-radius: 50%; }
 .search-panel-close:not(:disabled):hover { background: linear-gradient(135deg, #ff759e, #eb477a); border-color: transparent; color: white; }
 .search-panel-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }

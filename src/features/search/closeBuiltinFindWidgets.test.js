@@ -32,6 +32,30 @@ test('custom search closes both visible widgets, preserves primary selection/mod
   assert.equal(model.getValue(), 'alpha beta'); assert.equal(model.canUndo(), false);
 });
 
+test('the fourth group remains the target after closing all four built-in widgets without changing its selection', t => {
+  const h = searchControllerFixture({ documents: [1, 2, 3, 4].map(number =>
+    ({ id: `doc${number}`, name: `${number}.txt`, text: `text ${number}` })) }); t.after(h.dispose);
+  for (let number = 2; number <= 4; number++) h.split.open(`doc${number}`, number);
+  const closed = [];
+  for (const role of ['primary', 'secondary', 'tertiary', 'quaternary']) {
+    const editor = h.split.reference(role).current;
+    editor.focus = () => h.split.onFocus(role);
+    editor.getContribution = () => ({ getState: () => ({ isRevealed: true }), closeFindWidget() { closed.push(role); editor.focus(); } });
+  }
+  h.split.onFocus('quaternary');
+  const selection = { startLineNumber: 1, startColumn: 2, endLineNumber: 1, endColumn: 5 };
+  h.quaternary.setSelection(selection);
+  const model = h.quaternary.getModel();
+  h.controller.prepareOpen = target => closeBuiltinFindWidgets({ session: h.session, split: h.split, target });
+  assert.equal(h.controller.openSearch(), true);
+  assert.deepEqual(closed, ['primary', 'secondary', 'tertiary', 'quaternary']);
+  assert.equal(h.controller.lease.target.documentId, 'doc4');
+  assert.equal(h.controller.lease.target.editor, h.quaternary);
+  assert.equal(h.controller.snapshot.targetGroup, 4); assert.equal(h.controller.snapshot.groupCount, 4);
+  assert.equal(h.quaternary.getSelection(), selection); assert.equal(h.quaternary.getModel(), model);
+  assert.equal(model.getValue(), 'text 4'); assert.equal(model.canUndo(), false);
+});
+
 test('secondary and shared-model targets retain their original role despite synchronous focus/reconcile on each close', t => {
   for (const shared of [false, true]) {
     const h = fixture(t, { shared, focused: 'secondary' }), target = h.split.resolveTarget();

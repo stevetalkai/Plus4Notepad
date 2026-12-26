@@ -1,0 +1,454 @@
+.csv-preview {
+  --csv-bg: #ffffff;
+  --csv-surface: #f8fafc;
+  --csv-surface-alt: #fcfdff;
+  --csv-header-bg: #f1f5f9;
+  --csv-border: #d9e0ea;
+  --csv-cell-border: #e5eaf1;
+  --csv-fg: #172033;
+  --csv-muted: #64748b;
+  --csv-hover: #eef4fb;
+  --csv-selected: #dbeafe;
+  --csv-accent: #2563eb;
+  --csv-accent-fg: #ffffff;
+  --csv-control-bg: #ffffff;
+  --csv-error-bg: #fef2f2;
+  --csv-error-border: #fecaca;
+  --csv-error-fg: #b91c1c;
+  --csv-ok-bg: #ecfdf5;
+  --csv-ok-border: #a7f3d0;
+  --csv-ok-fg: #047857;
+  --csv-info-bg: #eff6ff;
+  --csv-info-border: #bfdbfe;
+  --csv-info-fg: #1d4ed8;
+  display: flex;
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--csv-bg);
+  color: var(--csv-fg);
+  font-size: 12px;
+}
+
+.csv-preview-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 8px 38px 8px 12px;
+  border-bottom: 1px solid var(--csv-border);
+  background: var(--csv-surface);
+}
+
+.preview-shell.has-preview-close-button .csv-preview-toolbar {
+  padding-right: 56px;
+}
+
+.csv-preview-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.csv-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border: 1px solid var(--csv-border);
+  border-radius: 5px;
+  background: var(--csv-control-bg);
+  color: var(--csv-accent);
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.csv-preview-summary {
+  color: var(--csv-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.csv-preview-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.csv-preview-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--csv-muted);
+  font-size: 11.5px;
+}
+
+.csv-preview-control-label {
+  white-space: nowrap;
+}
+
+.csv-preview-select,
+.csv-preview-export {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--csv-border);
+  border-radius: 6px;
+  background: var(--csv-control-bg);
+  color: var(--csv-fg);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.csv-preview-export:hover {
+  background: var(--csv-hover);
+}
+
+.csv-preview-select:focus-visible,
+.csv-preview-export:focus-visible {
+  border-color: var(--csv-accent);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+}
+
+.csv-preview-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--csv-fg);
+  font-size: 11.5px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.csv-preview-checkbox input {
+  margin: 0;
+  accent-color: var(--csv-accent);
+  cursor: pointer;
+}
+
+.csv-preview-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--csv-border);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.csv-preview-banner.is-error {
+  border-bottom-color: var(--csv-error-border);
+  background: var(--csv-error-bg);
+  color: var(--csv-error-fg);
+}
+
+.csv-preview-banner.is-info {
+  border-bottom-color: var(--csv-info-border);
+  background: var(--csv-info-bg);
+  color: var(--csv-info-fg);
+}
+
+.csv-preview-banner-icon {
+  display: inline-grid;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.csv-preview-banner-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.csv-preview-issue-more {
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.csv-preview-banner-action {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: var(--csv-control-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.csv-preview-banner-action:hover {
+  background: var(--csv-hover);
+}
+
+.csv-preview-table-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--csv-bg);
+}
+
+.csv-preview-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "PingFang SC", sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.csv-preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-width: 84px;
+  max-width: 360px;
+  padding: 7px 10px;
+  border-right: 1px solid var(--csv-border);
+  border-bottom: 1px solid var(--csv-border);
+  background: var(--csv-header-bg);
+  color: var(--csv-fg);
+  font-weight: 600;
+  text-align: left;
+  vertical-align: bottom;
+  white-space: pre;
+}
+
+.csv-preview-table thead th.is-empty-header .csv-header-cell-label {
+  color: var(--csv-muted);
+  font-style: italic;
+  font-weight: 500;
+}
+
+.csv-header-cell-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.csv-header-cell-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.csv-header-check {
+  flex: none;
+  padding: 3px 6px;
+  border: 1px solid var(--csv-border);
+  border-radius: 6px;
+  background: var(--csv-control-bg);
+  color: var(--csv-accent);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.csv-header-check:not(:disabled):hover,
+.csv-header-check:focus-visible {
+  background: var(--csv-selected);
+  border-color: var(--csv-accent);
+}
+
+.csv-preview-table thead th.csv-preview-corner {
+  left: 0;
+  z-index: 4;
+  width: 44px;
+  min-width: 44px;
+  max-width: 60px;
+  padding: 7px 8px;
+  color: var(--csv-muted);
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-size: 11px;
+  text-align: right;
+}
+
+.csv-preview-table tbody tr:nth-child(even) td {
+  background: var(--csv-surface-alt);
+}
+
+.csv-preview-table tbody tr:nth-child(odd) td {
+  background: var(--csv-bg);
+}
+
+.csv-preview-table tbody th.csv-preview-rownum {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 44px;
+  min-width: 44px;
+  padding: 6px 8px;
+  border-right: 1px solid var(--csv-border);
+  border-bottom: 1px solid var(--csv-cell-border);
+  background: var(--csv-surface);
+  color: var(--csv-muted);
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+  vertical-align: top;
+  user-select: none;
+}
+
+.csv-preview-table tbody td {
+  min-width: 84px;
+  max-width: 420px;
+  padding: 6px 10px;
+  border-right: 1px solid var(--csv-cell-border);
+  border-bottom: 1px solid var(--csv-cell-border);
+  color: var(--csv-fg);
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
+  white-space: pre;
+}
+
+.csv-preview-table tbody tr:hover td,
+.csv-preview-table tbody tr:hover th.csv-preview-rownum {
+  background: var(--csv-hover);
+}
+
+.csv-preview-table tbody tr.is-selected td,
+.csv-preview-table tbody tr.is-selected th.csv-preview-rownum {
+  background: var(--csv-selected);
+}
+
+.csv-preview-no-data-row td {
+  padding: 18px 14px;
+  color: var(--csv-muted);
+  text-align: center;
+}
+
+.csv-preview-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px;
+  text-align: center;
+}
+
+.csv-preview-empty-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--csv-header-bg);
+  color: var(--csv-muted);
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.csv-preview-empty p {
+  max-width: 380px;
+  margin: 0;
+  color: var(--csv-muted);
+  line-height: 1.5;
+}
+
+.csv-preview-loading {
+  background:
+    linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.12), transparent),
+    var(--csv-surface);
+  background-size: 240px 100%, auto;
+  animation: csv-preview-loading 1.2s linear infinite;
+}
+
+@keyframes csv-preview-loading {
+  from { background-position: -240px 0, 0 0; }
+  to { background-position: calc(100% + 240px) 0, 0 0; }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .csv-preview {
+    --csv-bg: #111827;
+    --csv-surface: #182131;
+    --csv-surface-alt: #151e2d;
+    --csv-header-bg: #1f2937;
+    --csv-border: #374151;
+    --csv-cell-border: #283344;
+    --csv-fg: #e5e7eb;
+    --csv-muted: #9ca3af;
+    --csv-hover: #243247;
+    --csv-selected: #1e3a5f;
+    --csv-accent: #60a5fa;
+    --csv-accent-fg: #0f172a;
+    --csv-control-bg: #1f2937;
+    --csv-error-bg: #351a1e;
+    --csv-error-border: #7f1d1d;
+    --csv-error-fg: #fca5a5;
+    --csv-ok-bg: #0f2922;
+    --csv-ok-border: #065f46;
+    --csv-ok-fg: #6ee7b7;
+    --csv-info-bg: #172554;
+    --csv-info-border: #1e40af;
+    --csv-info-fg: #93c5fd;
+  }
+}
+
+:root[data-theme="dark"] .csv-preview {
+  --csv-bg: #111827;
+  --csv-surface: #182131;
+  --csv-surface-alt: #151e2d;
+  --csv-header-bg: #1f2937;
+  --csv-border: #374151;
+  --csv-cell-border: #283344;
+  --csv-fg: #e5e7eb;
+  --csv-muted: #9ca3af;
+  --csv-hover: #243247;
+  --csv-selected: #1e3a5f;
+  --csv-accent: #60a5fa;
+  --csv-accent-fg: #0f172a;
+  --csv-control-bg: #1f2937;
+  --csv-error-bg: #351a1e;
+  --csv-error-border: #7f1d1d;
+  --csv-error-fg: #fca5a5;
+  --csv-ok-bg: #0f2922;
+  --csv-ok-border: #065f46;
+  --csv-ok-fg: #6ee7b7;
+  --csv-info-bg: #172554;
+  --csv-info-border: #1e40af;
+  --csv-info-fg: #93c5fd;
+}

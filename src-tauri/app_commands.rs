@@ -1,8 +1,6 @@
 // Every app command the frontend may invoke. The build script declares these for
 // permission generation, and capabilities/*.json must allow each one.
 pub const APP_COMMANDS: &[&str] = &[
-    "save_renderer_checkpoint",
-    "take_renderer_recovery",
     "prepare_markdown_preview_assets",
     "authorize_markdown_preview_directory",
     "release_markdown_preview_assets",
@@ -68,6 +66,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "read_clipboard_text",
     "write_clipboard_text",
     "open_documents",
+    "physical_memory_bytes",
     "read_document_range",
     "begin_stream_save",
     "append_stream_save",

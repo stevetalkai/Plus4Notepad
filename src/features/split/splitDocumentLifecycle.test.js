@@ -243,9 +243,10 @@ test('accepting or reopening a failed new model preserves the shared guide and r
   const closed = h.session.closed[0];
   closed.name = 'restored-draft.txt';
   assert.equal(await h.session.reopenClosed(), true);
-  assert.equal(original.disposals, 1);
-  assert.equal(h.primary.getModel(), null);
-  assert.equal(h.secondary.getModel(), null);
+  assert.equal(original.disposals, 0);
+  assert.equal(h.session.getBuffer(file.id), original);
+  assert.equal(h.primary.getModel(), original);
+  assert.equal(h.secondary.getModel(), original);
   const replacement = h.share(h.session.activeId);
   assert.equal(replacement.getValue(), closed.text);
   assert.equal(h.session.closed.length, 0);

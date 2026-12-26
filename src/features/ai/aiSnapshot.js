@@ -7,13 +7,16 @@ import { detectLineEnding } from '../documents/lineEndings.js';
 
 const emptyRange = range => range.startLineNumber === range.endLineNumber && range.startColumn === range.endColumn;
 
-/** Capture the focused group's document and selection before starting a request. */
-export function captureAISnapshot(session, split, capturedTarget) {
-  const focused = capturedTarget ?? split.resolveTarget?.();
-  if (focused?.role?.startsWith('comparison-') && !focused.documentId) return null;
-  const documentId = focused?.documentId ?? session.activeId;
+/** The command's editor: full text, one non-empty selection, cursor. */
+export function captureAISnapshot(session, split, explicit) {
+  const captured = explicit && typeof explicit === 'object' ? explicit : null;
+  if (captured && !captured.documentId) return null;
+  const explicitId = captured?.documentId ?? explicit;
+  const focused = captured?.model ? captured : split.resolveTarget?.(explicitId);
+  const documentId = explicitId ?? focused?.documentId ?? session.activeId;
   const entry = session.entries.get(documentId);
-  if (!entry || capturedTarget && capturedTarget.model !== entry.buffer) return null;
+  if (session.disposed || session.restoring || !entry || entry.buffer.isDisposed?.()) return null;
+  if (captured?.model && captured.model !== entry.buffer) return null;
   const target = focused?.documentId === documentId ? focused : split.resolveTarget?.(documentId);
   const editor = target?.documentId === documentId && target.model === entry.buffer ? target.editor : null;
   const model = entry.buffer;

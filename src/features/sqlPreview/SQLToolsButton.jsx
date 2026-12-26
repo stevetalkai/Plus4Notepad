@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { SlidersHorizontal, Table2 } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal, Table2 } from 'lucide-react';
 import { t } from '../../i18n/zh-Hans.js';
 import './sqlToolsButton.css';
 
-// Original SQLAssistantToolbarButton: a round button over the SQL editor. The
-// menu lists the items extensions add (`sqlToolItems: [{ id, Icon, label() }]`,
+// The menu lists the items extensions add (`sqlToolItems: [{ id, Icon, label() }]`,
 // selecting one runs the window action id), then the table preview switch.
 export function SQLToolsButton({ enabled, onChange, disabled, items = [] }) {
   const [open, setOpen] = useState(false), root = useRef(null);
@@ -19,7 +18,9 @@ export function SQLToolsButton({ enabled, onChange, disabled, items = [] }) {
   return <div ref={root} className="sql-tools">
     <button type="button" className="sql-tools-button" disabled={disabled} aria-haspopup="menu" aria-expanded={open}
       title={t('app.sql_preview_menu_title')} aria-label={t('app.sql_preview_menu_title')} onClick={() => setOpen(value => !value)}>
-      <SlidersHorizontal size={15} strokeWidth={1.8} />
+      <SlidersHorizontal size={15} strokeWidth={1.8} aria-hidden="true" />
+      <span>{t('app.sql_preview_menu_title')}</span>
+      <ChevronDown size={13} aria-hidden="true" />
     </button>
     {open && <div className="sql-tools-menu" role="menu">
       {items.map(({ id, label, Icon, onSelect }) => <button key={id} type="button" role="menuitem" className="sql-tools-item"

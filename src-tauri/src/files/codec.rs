@@ -1,6 +1,8 @@
 use super::FileError;
 use encoding_rs::{Encoding, BIG5, EUC_KR, GB18030, GBK, SHIFT_JIS, WINDOWS_1252};
 
+pub(super) const SAMPLE_BYTES: usize = 256 * 1024;
+
 #[derive(Debug)]
 pub struct Decoded {
     pub text: String,
@@ -121,23 +123,25 @@ pub fn decode(bytes: &[u8], forced: Option<&str>) -> Result<Decoded, FileError> 
     if let Ok(decoded) = decode_as(bytes, "utf-8") {
         return Ok(decoded);
     }
-    if bytes.len() > 256 * 1024 {
-        let sample = &bytes[..256 * 1024];
+    if bytes.len() > SAMPLE_BYTES {
+        let sample = &bytes[..SAMPLE_BYTES];
         if !sample.is_ascii() {
-            if let Ok(decoded) = decode_as(bytes, guess_legacy(sample)) {
+            if let Ok(decoded) = decode_as(bytes, guess_legacy(sample, false)) {
                 return Ok(decoded);
             }
         }
     }
-    let id = guess_legacy(bytes);
+    let id = guess_legacy(bytes, true);
     decode_as(bytes, id)
         .or_else(|_| decode_as(bytes, "windows-1252"))
         .or_else(|_| decode_as(bytes, "latin-1"))
 }
 
-pub(super) fn guess_legacy(bytes: &[u8]) -> &'static str {
+pub(super) fn guess_legacy(bytes: &[u8], at_eof: bool) -> &'static str {
     let mut detector = chardetng::EncodingDetector::new();
-    detector.feed(bytes, true);
+    // A prefix can end halfway through a valid multibyte character. Marking
+    // it final would disqualify that encoding before we read the next byte.
+    detector.feed(bytes, at_eof);
     let guess = detector.guess(None, false);
     if guess == GBK || guess == GB18030 {
         if bytes.windows(4).any(|quad| {

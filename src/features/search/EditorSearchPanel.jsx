@@ -64,8 +64,9 @@ function OpenSearchPanel({ state, actions }) {
     <div className="search-panel-brand" />
     <header className="search-panel-heading" {...drag}>
       <span className="search-panel-badge"><Search size={15} aria-hidden="true" /></span>
-      <h2 id="editor-search-panel-title">{t('app.search_replace')}</h2>
-      {state.group && <span>{t('app.editor_group_number_placeholder', { group: state.group })}</span>}
+      <h2 id="editor-search-panel-title">{t('app.search_replace')}
+        {state.groupCount > 1 && state.targetGroup > 0 && <span className="search-panel-group">{t('app.editor_group_number_placeholder', { number: state.targetGroup })}</span>}
+      </h2>
       <span className="search-panel-summary" role="status" aria-live="polite">{summary.currentMatch} / {summary.totalMatches}</span>
       <button className="search-panel-close" onClick={actions.closePanel} aria-label={t('app.dismiss_dialog')} title={`${t('app.close')} · Esc`}><X size={12} /></button>
     </header>

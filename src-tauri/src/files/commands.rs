@@ -63,6 +63,8 @@ pub struct SaveRequest {
     save_as: bool,
     encoding: String,
     version: Option<String>,
+    #[serde(default)]
+    recovery: Option<super::live_drafts::RecoveryRevision>,
 }
 
 #[tauri::command(async)]
@@ -72,6 +74,7 @@ pub fn save_document(
     state: State<'_, FileSessions>,
     recent: State<'_, RecentFiles>,
     snapshots: State<'_, super::snapshots::FileSnapshots>,
+    session: State<'_, super::session_store::OpenTabsSession>,
     request: SaveRequest,
 ) -> Result<Option<DocumentFile>, FileError> {
     check_window(&window)?;
@@ -114,7 +117,16 @@ pub fn save_document(
     } else {
         Some(previous.as_ref().unwrap().path.clone())
     };
+    let mut session = session
+        .0
+        .lock()
+        .map_err(|_| FileError::new("state", "session unavailable"))?;
+    let recovery = request.recovery.clone();
+    super::live_drafts::validate_write(&session.epoch, recovery.as_ref())?;
     let document = save_to_path(&state, &snapshots, request, path, needs_dialog)?;
+    if let Some(document) = &document {
+        session.file_drafts.note_saved(&document.id, recovery);
+    }
     if let Some(document) = &document {
         remember_recent(&recent, std::path::Path::new(&document.path));
     }
@@ -197,16 +209,60 @@ pub fn save_to_path(
     Ok(Some(document))
 }
 
+/// Save an already registered file for a native wrapping feature. This uses
+/// the same version, encoding, rename and history checks as ordinary Save.
+pub fn save_registered_document(
+    state: &FileSessions,
+    snapshots: &super::snapshots::FileSnapshots,
+    id: String,
+    text: String,
+    encoding: String,
+    version: String,
+) -> Result<Option<DocumentFile>, FileError> {
+    let path = state
+        .0
+        .lock()
+        .map_err(|_| FileError::new("state", "file state unavailable"))?
+        .get(&id)
+        .ok_or_else(|| FileError::new("missingDocument", &id))?
+        .path
+        .clone();
+    save_to_path(
+        state,
+        snapshots,
+        SaveRequest {
+            id,
+            text,
+            name: String::new(),
+            save_as: false,
+            encoding,
+            version: Some(version),
+            recovery: None,
+        },
+        Some(path),
+        false,
+    )
+}
+
 #[tauri::command(async)]
 pub fn release_document(
     window: WebviewWindow,
     state: State<'_, FileSessions>,
     disk: State<'_, super::disk_state::DiskState>,
+    session: State<'_, super::session_store::OpenTabsSession>,
     id: String,
     remember: bool,
 ) -> Result<(), FileError> {
     check_window(&window)?;
-    release(&state, &disk, &id, remember)
+    release(&state, &disk, &id, remember)?;
+    super::session_commands::forget_live_document(
+        &mut *session
+            .0
+            .lock()
+            .map_err(|_| FileError::new("state", "session unavailable"))?,
+        &id,
+    );
+    Ok(())
 }
 
 pub(crate) fn release(

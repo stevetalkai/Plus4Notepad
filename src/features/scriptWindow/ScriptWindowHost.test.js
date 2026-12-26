@@ -44,6 +44,19 @@ test('duplicate opens share creation and closing acknowledges first without canc
   f.host.dispose();
 });
 
+test('closing hides the panel request before notifying that the native window is inactive', async () => {
+  const f = await fixture();
+  f.scripts.panel.open = true;
+  f.scripts.actions.hidePanel = () => { f.scripts.panel.open = false; };
+  try {
+    await f.host.open();
+    const seen = [];
+    f.host.subscribe(() => { if (!f.host.getSnapshot().active) seen.push(f.scripts.panel.open); });
+    f.callbacks.closed('window-one');
+    assert.deepEqual(seen, [false]);
+  } finally { f.host.dispose(); }
+});
+
 test('late native close is ignored during and after reopening while the current close is applied', async () => {
   const f = await fixture(); await f.host.open(); await f.host.close();
   const opening = deferred(); f.platform.openScriptWindow = async () => { await opening.promise; return 'window-two'; };

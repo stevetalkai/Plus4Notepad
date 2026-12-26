@@ -369,20 +369,20 @@ function createHarness(text, { sliceLines = 10, maxMatches, selection = null, ..
 
 const query = (text, extra = {}) => ({ query: text, replaceText: "", isRegex: false, matchCase: true, ...extra });
 
-test("collect truncates at the limit and reports limitReached", async (t) => {
+test("collect reports the full count even when only the first page is shown", async (t) => {
   const harness = createHarness(makeLog(300, (line) => `INFO ${line}`), { maxMatches: 50 });
   t.after(harness.dispose);
   harness.engine.collect(query("INFO"));
   const rows = await harness.waitFor("searchMatches");
-  assert.equal(rows.totalMatches, 50);
+  assert.equal(rows.totalMatches, 300);
   assert.equal(rows.matches.length, 50);
   assert.equal(rows.isTruncated, true);
-  assert.equal(rows.limitReached, true);
+  assert.equal(rows.limitReached, false);
   assert.equal(rows.isStreamed, true);
   assert.equal(rows.matches[49].lineNumber, 50);
   const result = harness.posted.find((message) => message.type === "searchResult").payload;
-  assert.equal(result.isTruncated, true);
-  assert.equal(result.totalMatches, 50);
+  assert.equal(result.isTruncated, false);
+  assert.equal(result.totalMatches, 300);
 });
 
 test("collect previews very long lines around the hit only", async (t) => {

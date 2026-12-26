@@ -22,6 +22,49 @@ fn main_common_encoding_samples_detect_and_round_trip() {
     }
 }
 
+pub(super) fn split_legacy_logs() -> [(&'static str, String); 3] {
+    [
+        ("gbk", "2026-12-24 中文测试 保存与重开正常\n".repeat(9000)),
+        (
+            "big5",
+            "INFO Ａ\n".repeat(16384)
+                + &"繁體中文系統訊息 伺服器已完成請求 使用者登入成功 檔案已開啟，狀態正常。\n"
+                    .repeat(6000),
+        ),
+        (
+            "shift-jis",
+            "2026 ログ 日本語メッセージ サーバーを起動しました 接続を確認します。\n".repeat(5000),
+        ),
+    ]
+}
+
+#[test]
+fn legacy_logs_can_split_a_multibyte_character_at_the_sample_boundary() {
+    for (id, text) in split_legacy_logs() {
+        let file = encode(&text, id, false).unwrap();
+        assert!(
+            decode(&file[..super::codec::SAMPLE_BYTES], Some(id)).is_err(),
+            "{id}"
+        );
+        let decoded = decode(&file, None).unwrap();
+        assert_eq!(decoded.encoding, id);
+        assert!(decoded.text == text, "{id}");
+        assert!(
+            encode(&decoded.text, &decoded.encoding, false).unwrap() == file,
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn western_log_is_not_reinterpreted_as_multibyte_text() {
+    let text = "déjà vu, façade — “réponse” et café € 5.\n".repeat(7000);
+    let file = encode(&text, "windows-1252", false).unwrap();
+    let decoded = decode(&file, None).unwrap();
+    assert_eq!(decoded.encoding, "windows-1252");
+    assert!(decoded.text == text);
+}
+
 #[test]
 fn explicit_encodings_and_signatures_round_trip() {
     for (encoding, text) in [

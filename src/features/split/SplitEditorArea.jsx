@@ -1,71 +1,104 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { MonacoEditor } from '../editor/MonacoEditor.jsx';
 import { t } from '../../i18n/zh-Hans.js';
-import { EDITOR_ROLES, layoutRoles, groupPairs } from './editorGroups.js';
-import { EditorGroupPane } from './EditorGroupPane.jsx';
-import { EditorPairControls } from './EditorPairControls.jsx';
-import { clampPrimaryEditorWidthRatio, readStoredPrimaryEditorWidthRatio, writeStoredPrimaryEditorWidthRatio } from './splitLayout.js';
+import {
+  clampPrimaryEditorWidthRatio, primaryEditorRatioFromHandleClientX, primaryEditorRatioFromHandleClientY,
+  readStoredPrimaryEditorWidthRatio, writeStoredPrimaryEditorWidthRatio, PRIMARY_EDITOR_HEIGHT_RATIO_STORAGE_KEY,
+  editorGroupGridStyles, groupCountForLayout, editorGroupPairs,
+} from './splitLayout.js';
+import { EDITOR_ROLES } from './editorGroups.js';
 import { installSplitPointerDrag } from './splitPointerDrag.js';
+import { EditorPairControls } from './EditorPairControls.jsx';
 import '../../styles/splitEditor.css';
-import './editorGroups.css';
 
-const ROW_KEY = 'notepad.primaryEditorHeightRatio';
-function storedRatio(key) {
-  try { return readStoredPrimaryEditorWidthRatio(globalThis.localStorage, key); } catch { return .5; }
+function initialRatio(key) {
+  try { return readStoredPrimaryEditorWidthRatio(window.localStorage, key); }
+  catch { return .5; }
+}
+
+function EditorGroupPane({ role, number, visible, style, session, documentId, metadata, split,
+  appearance, busy, onAction, onStatistics, annotationStore, onAnnotationMenu, children }) {
+  const ready = useCallback((instance, previous) => split.onReady(role, instance, previous), [role, split.onReady]);
+  const grouped = split.layout !== 'single';
+  return <section className={`split-editor-pane ${role}-editor-pane${split.focusedRole === role ? ' is-focused' : ''}`}
+    hidden={!visible} style={style} aria-label={t('app.editor_group_number_placeholder', { number })}>
+    {grouped && <header className="editor-pane-header">
+      <span className="editor-pane-number" aria-hidden="true">{number}</span>
+      <span className="editor-pane-title" title={metadata?.name}>{metadata?.name ?? ''}</span>
+      <div className="editor-pane-actions">
+        <button type="button" className="editor-pane-action" disabled={busy || number > 1 && !documentId}
+          onClick={() => onAction('split-close', undefined, { group: number === 1 ? undefined : number })}
+          title={t('app.split_close')} aria-label={t('app.split_close')}><X size={15} strokeWidth={1.6} /></button>
+      </div>
+    </header>}
+    <div className="split-editor-body">
+      <MonacoEditor model={session.getBuffer(visible ? documentId : null)} name={metadata?.name ?? ''}
+        ending={metadata?.eol} revision={metadata?.revision} theme={appearance.theme} themePackId={appearance.themePackId}
+        minimap={appearance.minimap} columnSelection={appearance.columnSelection} editorPreferences={appearance}
+        annotationStore={annotationStore} documentId={documentId} onAnnotationMenu={onAnnotationMenu}
+        tabSize={appearance.tabSize} wordWrap={appearance.wordWrap} readOnly={!!busy || !!metadata?.readOnlyInEditor}
+        focusOnModelChange={false} onReady={ready} onFocus={() => split.onFocus(role)}
+        onStatistics={stats => onStatistics?.(role, stats, documentId)}
+        onEditorAction={id => onAction(id, documentId, { editorRole: role })} />
+      {grouped && !documentId && <div className="editor-group-empty">{t('app.editor_group_empty')}</div>}
+      {number === 1 && children}
+    </div>
+  </section>;
 }
 
 export function SplitEditorArea({ session, active, split, appearance, busy, onAction, onStatistics, children, annotationStore, onAnnotationMenu }) {
   const group = useRef(null), stopDrag = useRef(null);
-  const [column, setColumn] = useState(() => storedRatio());
-  const [row, setRow] = useState(() => storedRatio(ROW_KEY));
-  const [dragging, setDragging] = useState(false);
+  const [columnRatio, setColumnRatio] = useState(() => initialRatio());
+  const [rowRatio, setRowRatio] = useState(() => initialRatio(PRIMARY_EDITOR_HEIGHT_RATIO_STORAGE_KEY));
+  const [dragging, setDragging] = useState(null);
   const layout = split.layout ?? (split.secondaryId ? 'columns' : 'single');
-  const roles = layoutRoles(layout);
-  const columns = layout === 'columns' || layout === 'grid';
-  const rows = layout === 'rows' || layout === 'grid';
-  const updateRatio = (axis, value) => {
-    const next = clampPrimaryEditorWidthRatio(value);
-    (axis === 'y' ? setRow : setColumn)(next);
-    try { writeStoredPrimaryEditorWidthRatio(globalThis.localStorage, next, axis === 'y' ? ROW_KEY : undefined); } catch { /* Session layout remains usable. */ }
+  const styles = editorGroupGridStyles(layout, columnRatio, rowRatio);
+  const count = groupCountForLayout(layout);
+  const changeRatio = (axis, value) => {
+    value = clampPrimaryEditorWidthRatio(value);
+    (axis === 'row' ? setRowRatio : setColumnRatio)(value);
+    try { writeStoredPrimaryEditorWidthRatio(window.localStorage, value,
+      axis === 'row' ? PRIMARY_EDITOR_HEIGHT_RATIO_STORAGE_KEY : undefined); } catch { /* Keep this layout. */ }
   };
   useLayoutEffect(() => {
-    for (const role of EDITOR_ROLES) split[`${role}Editor`]?.current?.layout();
-    split.flushFocus?.();
-  }, [layout, column, row, split.focusRequest]);
+    for (const role of EDITOR_ROLES.slice(0, count)) split[`${role}Editor`]?.current?.layout();
+  }, [columnRatio, rowRatio, layout]);
   useEffect(() => () => stopDrag.current?.(), []);
-  const startDrag = (event, direction) => {
-    if (busy || event.button !== 0) return;
-    event.preventDefault();
-    stopDrag.current?.();
-    const axis = direction === 'rows' ? 'y' : 'x';
-    const rect = group.current.getBoundingClientRect();
-    setDragging(true);
-    stopDrag.current = installSplitPointerDrag(event, position => {
-      updateRatio(axis, (position - (axis === 'x' ? rect.left : rect.top)) / (axis === 'x' ? rect.width : rect.height));
-    }, () => { setDragging(false); stopDrag.current = null; }, axis);
+  useEffect(() => { stopDrag.current?.(); }, [layout, busy]);
+  const startDrag = (event, axis) => {
+    if (busy || count === 1 || event.button !== 0) return;
+    event.preventDefault(); event.stopPropagation(); stopDrag.current?.();
+    const node = group.current;
+    const update = position => changeRatio(axis, (axis === 'row' ? primaryEditorRatioFromHandleClientY
+      : primaryEditorRatioFromHandleClientX)(position, node.getBoundingClientRect()));
+    setDragging(axis);
+    stopDrag.current = installSplitPointerDrag(event, update, () => {
+      stopDrag.current = null; setDragging(null);
+    }, axis);
   };
-  const paneStyle = index => layout === 'single' ? { gridColumn: 1, gridRow: 1 }
-    : layout === 'rows' ? { gridColumn: 1, gridRow: index ? 3 : 1 }
-    : { gridColumn: index % 2 ? 3 : 1, gridRow: index >= 2 ? 3 : 1 };
-  return <section ref={group} className={`editor-area split-editor-group editor-groups layout-${layout}${dragging ? ' is-editor-resizing' : ''}`}
-    style={{ gridTemplateColumns: columns ? `minmax(0, ${column}fr) 12px minmax(0, ${1 - column}fr)` : 'minmax(0, 1fr)',
-      gridTemplateRows: rows ? `minmax(0, ${row}fr) 12px minmax(0, ${1 - row}fr)` : 'minmax(0, 1fr)' }}>
-    {roles.map((role, index) => <EditorGroupPane key={role} role={role} session={session} split={{ ...split, layout }}
-      appearance={appearance} busy={busy} onAction={onAction} onStatistics={onStatistics}
-      annotationStore={annotationStore} onAnnotationMenu={onAnnotationMenu} style={paneStyle(index)}>{children}</EditorGroupPane>)}
-    {groupPairs(layout).map(([first, second, direction]) => {
-      const horizontal = direction === 'rows', axis = horizontal ? 'y' : 'x';
-      const value = horizontal ? row : column;
-      const style = horizontal ? { gridRow: 2, gridColumn: layout === 'grid' && first === 2 ? 3 : 1 }
-        : { gridColumn: 2, gridRow: first === 3 ? 3 : 1 };
-      return <div key={`${first}-${second}`} className={`editor-group-divider direction-${direction}`} style={style}
-        role="separator" aria-label={t('app.split_resize')} aria-orientation={horizontal ? 'horizontal' : 'vertical'}
-        aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(value * 100)} tabIndex={busy ? -1 : 0}
-        onPointerDown={event => startDrag(event, direction)} onKeyDown={event => {
-          if (busy) return;
-          const delta = { ArrowLeft: -.025, ArrowUp: -.025, ArrowRight: .025, ArrowDown: .025 }[event.key];
-          const next = event.key === 'Home' ? .25 : event.key === 'End' ? .75 : delta === undefined ? null : value + delta;
-          if (next !== null) { event.preventDefault(); updateRatio(axis, next); }
-        }}><EditorPairControls first={first} second={second} direction={direction} split={split} busy={busy} onAction={onAction} /></div>;
-    })}
+  const handle = (axis, style, ratio) => style && <div className={`editor-resize-handle is-${axis}`} key={axis}
+    style={style} role="separator" aria-orientation={axis === 'row' ? 'horizontal' : 'vertical'}
+    aria-label={t('app.split_resize')} aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(ratio * 100)}
+    aria-disabled={!!busy} tabIndex={busy ? -1 : 0} onPointerDown={event => startDrag(event, axis)} onKeyDown={event => {
+      if (busy) return;
+      const keys = axis === 'row' ? { ArrowUp: ratio - .025, ArrowDown: ratio + .025 } : { ArrowLeft: ratio - .025, ArrowRight: ratio + .025 };
+      const value = { ...keys, Home: .25, End: .75 }[event.key];
+      if (value !== undefined) { event.preventDefault(); changeRatio(axis, value); }
+    }} />;
+  return <section ref={group} style={styles.container} data-editor-layout={layout}
+    className={`editor-area split-editor-group${dragging ? ` is-editor-resizing is-${dragging}-resizing` : ''}`}>
+    {EDITOR_ROLES.filter(role => role === 'primary' || split.createdRoles?.includes(role) || role === 'secondary' && split.created)
+      .map(role => {
+        const number = EDITOR_ROLES.indexOf(role) + 1;
+        const documentId = role === 'primary' ? active?.id ?? session.activeId : split[`${role}Id`];
+        const metadata = role === 'primary' ? active : session.entries.get(documentId)?.metadata;
+        return <EditorGroupPane key={role} {...{ role, number, session, documentId, metadata, split, appearance, busy,
+          onAction, onStatistics, annotationStore, onAnnotationMenu }} visible={number <= count}
+          style={number === 1 ? styles.primary : styles.groups[number - 2]}>{children}</EditorGroupPane>;
+      })}
+    {handle('column', styles.columnHandle, columnRatio)}{handle('row', styles.rowHandle, rowRatio)}
+    {editorGroupPairs(layout).map(pair => <EditorPairControls key={`${pair.first}-${pair.second}`} pair={pair}
+      sources={split.pair(pair.first, pair.second)} busy={busy} onAction={onAction} />)}
   </section>;
 }

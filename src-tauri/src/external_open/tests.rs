@@ -102,10 +102,11 @@ fn arguments_resolve_callback_cwd_file_urls_and_retain_rejected_options_for_repo
     let entries = queue.list().unwrap();
     assert_eq!(entries.len(), 5);
     assert_eq!(entries.last().unwrap().kind, Kind::ScriptPackage);
-    assert_eq!(
-        queue.path(&entries[4].id, Kind::ScriptPackage).unwrap(),
-        path
-    );
+    let resolved = queue.path(&entries[4].id, Kind::ScriptPackage).unwrap();
+    assert_eq!(resolved.file_name(), path.file_name());
+    // Windows file URLs omit the canonical path's verbatim prefix. Compare the
+    // existing parent identity without requiring this not-yet-created file.
+    assert_eq!(resolved.parent().unwrap().canonicalize().unwrap(), cwd);
     for item in &entries[..3] {
         assert_eq!(
             queue.path(&item.id, Kind::Document).unwrap_err().code,
@@ -209,6 +210,10 @@ fn external_document_refuses_same_inode_content_changes_and_file_identity_replac
     assert_eq!(error.code, "externalOpenChanged");
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn external_document_refuses_parent_replacement_after_capturing_its_handle() {
     let folder = tempfile::tempdir().unwrap();

@@ -1,6 +1,7 @@
 import { getLocale, matchLocale } from './localeStore.js';
 import { LOCALE_RESOURCES } from './resources.js';
 import { contributions, registeredExtensions } from '../extensions.js';
+import { defaultProductName, storeProductName } from '../branding.js';
 
 // Extensions add `translations: { [locale]: { key: text } }`; the app's own
 // strings come first.
@@ -22,7 +23,11 @@ function lookup(locale, key) {
 
 export function tForLocale(locale, key, params = {}) {
   const value = lookup(matchLocale(locale) ?? 'en', key) ?? lookup('en', key) ?? key;
-  return value.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`));
+  // Import instructions still refer to the original macOS product.
+  const translated = storeProductName && !key.startsWith('app.mac_import.') && !key.startsWith('app.error.macImport')
+    ? value.replaceAll(defaultProductName, () => storeProductName)
+    : value;
+  return translated.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`));
 }
 
 export function t(key, params = {}) {

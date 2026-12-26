@@ -6,6 +6,7 @@ import { handleDiskAction } from '../documents/diskActions.js';
 import { handleHistoryAction } from '../documents/historyOperations.js';
 import { buildPaletteCommands } from '../commands/paletteCatalog.js';
 import { runEditorCommand } from '../editor/editorCommands.js';
+import { runTextTransformCommand } from '../textActions/textTransformCommands.js';
 import { runClipboardCommand } from '../editor/clipboardOperations.js';
 import { runTextFieldClipboardCommand } from '../editor/textFieldClipboard.js';
 import { runJSONExplorerClipboardCommand } from '../jsonExplorer/jsonExplorerClipboard.js';
@@ -19,7 +20,7 @@ import { documentText } from '../documents/formatOperations.js';
 import { languageDisplayName } from '../editor/languageCatalog.js';
 import { snippetInsertion } from '../snippets/snippetInsertion.js';
 import { handleWorkspaceRecordAction } from '../workspace/workspaceRecordActions.js';
-import { openWorkspaceDocument } from '../workspace/openWorkspaceDocument.js';
+import { openWorkspaceDocument, openWorkspaceDocumentInGroup } from '../workspace/openWorkspaceDocument.js';
 import { openQuickOpenItem } from '../navigation/openQuickOpenItem.js';
 import { handleWorkspaceCreationAction } from '../workspace/workspaceCreationActions.js';
 import { handleWorkspaceRenameAction } from '../workspace/workspaceRenameActions.js';
@@ -33,10 +34,7 @@ import { isExportAction } from '../export/exportActions.js';
 import { handleMarkdownModalCommand } from '../markdownEditing/markdownModalCommands.js';
 import { handleAIAction } from '../ai/aiActions.js';
 import { handleDocumentLocationAction } from '../documents/documentLocationActions.js';
-import { handleGroupAction } from '../split/groupActions.js';
-import { runTextTransform } from '../textActions/runTextTransform.js';
-import { pastePlainTextImage } from '../markdownImages/plainTextImagePaste.js';
-import { toolbarVisibilityStore } from '../toolbar/ToolbarVisibilityStore.js';
+import { toggleCompactToolbar } from '../toolbar/toolbarVisibility.js';
 
 export function useAppActions({ session, activeId, dialog, show, decideClose, appearance, update, toggle, split, comparison, workspaceComparison, workspaceFiles, shortcut, focus, annotations, search, folderSearch, folderReplace, batchHistory, workspace, scripts, jsonPreview, extensions = [], markdownEditing, markdownInspection, markdownImages, exportActions, ai, macImport, notify = () => {}, getExternalBusy = () => false }) {
   const [busy, setBusy] = useState(false);
@@ -47,12 +45,16 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
   latestDialog.current = dialog;
   const reportError = (error) => show({ type: 'error', message: errorMessage(error) });
   const action = async (id, explicitId, options = {}) => {
-    if (options.editorRole) split.onFocus(options.editorRole);
+    // Record the originating pane before extensions or AI read their target.
+    // Updating logical focus never moves the caret or replaces its selection.
+    if (options.capturedTarget && commandNeedsCapturedTarget(id) && !isEditorTargetValid(session, options.capturedTarget)) return;
+    const sourceRole = options.editorRole ?? options.capturedTarget?.role;
+    if (sourceRole && split.onFocus?.(sourceRole) === false) return;
     const invocationTarget = options.capturedTarget ?? (commandNeedsCapturedTarget(id)
       ? resolveActionTarget(session, split, id, explicitId) : null);
     const projection = invocationTarget?.editor?.documentProjection;
     if (projection?.active() && (projection.handleAction(id) || editorCommands.some(command => command.id === id)
-      || ['find','replace','line-ending','redecode','save-encoding'].includes(id) || id.startsWith('text-'))) return;
+      || ['find', 'replace', 'line-ending', 'redecode', 'save-encoding'].includes(id) || id.startsWith('text-'))) return;
     try { if (await handleMarkdownModalCommand({ id, editing: markdownEditing, inspection: markdownInspection, platform: session.platform })) return; }
     catch (error) { await reportError(error); return; }
     try { if (await handleExtensionAction(extensions, id)) return; }
@@ -154,7 +156,7 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
     // A newer file, split, or comparison action owns the visible document.
     // An earlier recent-file read must not close that view when it arrives.
     if (['quick-open', 'activate-tab', 'navigate-back', 'navigate-forward', 'new', 'open', 'open-recent', 'recent',
-      'reopen', 'close', 'close-tabs', 'quit', 'workspace-file', 'workspace-locator',
+      'reopen', 'close', 'close-tabs', 'quit', 'workspace-file', 'workspace-group-file', 'workspace-locator',
       'split-open', 'split-close', 'split-swap', 'compare-secondary', 'compare-tab', 'compare-saved',
       'compare-clipboard', 'compare-disk', 'compare-close', 'compare-mode',
       'workspace-compare-mark', 'workspace-compare', 'workspace-create-file', 'workspace-duplicate-file', 'workspace-rename', 'workspace-trash',
@@ -163,10 +165,10 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
     }
     const blocking = ['open', 'open-recent', 'recent', 'clear-recent', 'reopen', 'close', 'close-tabs', 'quit', 'redecode', 'save-encoding',
       'reload-disk', 'compare-disk', 'compare-saved', 'compare-clipboard', 'history',
-      'open-folder', 'close-workspace', 'refresh-workspace', 'workspace-file', 'workspace-locator', 'reveal-workspace-document',
+      'open-folder', 'close-workspace', 'refresh-workspace', 'workspace-file', 'workspace-group-file', 'workspace-locator', 'reveal-workspace-document',
       'open-saved-workspace', 'workspace-records', 'toggle-workspace-favorite', 'clear-recent-workspaces',
       'workspace-create-file', 'workspace-duplicate-file', 'workspace-rename', 'workspace-trash',
-      'workspace-show-node', 'workspace-copy-path', 'workspace-copy-name', 'workspace-collapse-directory', 'workspace-file-group',
+      'workspace-show-node', 'workspace-copy-path', 'workspace-copy-name', 'workspace-collapse-directory',
       'reveal-document', 'copy-document-path'].includes(id) || isExportAction(id);
     const locking = blocking || clipboard;
     if (locking) operation.current = true;
@@ -178,9 +180,24 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
       if ((isJSONPreviewFocused() || markdownPreviewFocused()) && (clipboard || editorCommands.some(command => command.id === id)
         || ['find', 'replace', 'insert-snippet'].includes(id))) return;
       if (dialog) return;
-      if (comparison.comparison && await comparison.handleCommand?.(id, { ...options, capturedTarget: invocationTarget })) return;
-      if (id === 'toolbar-compact') { toolbarVisibilityStore().toggleCompact(); return; }
-      if (await handleGroupAction({ id, explicitId, options, session, split, comparison, workspace, show, notify })) return;
+      if (id === 'toolbar-compact') { update(toggleCompactToolbar(appearance)); return; }
+      if (id === 'editor-pair-swap' || id === 'editor-pair-compare') {
+        const pair = split.pair(options.first, options.second);
+        if (!pair || pair.firstId !== options.firstId || pair.secondId !== options.secondId) return;
+        quickOpenGeneration.current++; folderSearch?.store.cancelNavigation();
+        annotations.close(); search?.controller.closePanel();
+        if (id === 'editor-pair-swap') { comparison.close(); split.swapPair(options.first, options.second); }
+        else comparison.openPair(pair.firstId, pair.secondId);
+        return;
+      }
+      if (id.startsWith('editor-layout-') || id === 'editor-group-next') {
+        quickOpenGeneration.current++; folderSearch?.store.cancelNavigation();
+        comparison.close(); annotations.close(); search?.controller.closePanel();
+        focus.select('normal');
+        if (id === 'editor-group-next') split.openNext();
+        else split.setLayout(id.slice('editor-layout-'.length));
+        return;
+      }
       if (id === 'preview' || id === 'preview-close') {
         if (id === 'preview' && split.layout && split.layout !== 'single') {
           notify('app.preview_unavailable_in_editor_groups', {}, 'info'); return;
@@ -210,11 +227,11 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
       }
       if (id === 'snippets-settings') { await show({ type: 'settings', initialTab: 'snippets', platform: session.platform }); return; }
       if (id === 'import-mac-data') { void macImport?.open(); return; }
-      if (await handleAIAction({ id, ai, show, platform: session.platform, target: invocationTarget })) return;
-      if (await handleExtensionCommand(extensions, id, { target: invocationTarget })) return;
-      if (options.editorRole) split.onFocus(options.editorRole);
+      if (invocationTarget && commandNeedsCapturedTarget(id) && !isEditorTargetValid(session, invocationTarget)
+        && (options.capturedTarget || invocationTarget.documentId && session.entries.get(invocationTarget.documentId)?.buffer !== invocationTarget.model)) return;
+      if (await handleAIAction({ id, ai, show, platform: session.platform, target: invocationTarget ?? undefined })) return;
+      if (await handleExtensionCommand(extensions, id, { target: invocationTarget ?? undefined })) return;
       const target = invocationTarget ?? resolveActionTarget(session, split, id, explicitId);
-      if (options.capturedTarget && commandNeedsCapturedTarget(id) && !isEditorTargetValid(session, target)) throw { code: 'missingDocument' };
       const { documentId, editor } = target;
       if (await exportActions?.handle(id, documentId)) return;
       if (await handleDocumentLocationAction({ id, documentId, session, notify })) return;
@@ -246,17 +263,13 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
       // The immutable comparison has its own copy handler. Hidden document editors
       // must never receive its copy, cut, paste, or editing commands.
       if ((clipboard || id === 'insert-snippet') && comparison.comparison) return;
+      if (id.startsWith('text-transform:')) {
+        if (!comparison.comparison) await runTextTransformCommand({ id, session, documentId, editor, notify });
+        return;
+      }
       if (id === 'insert-snippet') { snippetInsertion({ session, target, content: options.content }); return; }
       // The original offers a real clipboard image to the Markdown image editor first.
-      if (id === 'paste' && editor && await pastePlainTextImage({ session, target, show, notify,
-        setLanguage: language => runEditorCommand({ id: 'language', session, documentId, editor, options: { language }, appearance, update }),
-        insertImage: args => markdownImages?.controller.pasteImage(args),
-        onConverted: id => { if ((!split.layout || split.layout === 'single') && id === session.activeId) jsonPreview.controller.open?.(id); } })) return;
       if (id === 'paste' && editor && await markdownImages?.controller.pasteImage({ editor })) return;
-      if (id.startsWith('text-transform:')) {
-        if (!isEditorTargetValid(session, target) || session.saves.has(documentId) || session.diskReads.has(documentId)) throw { code: 'documentBusy' };
-        await runTextTransform({ id, editor, platform: session.platform, notify }); return;
-      }
       if (await runClipboardCommand({ id, session, documentId, editor,
         isColumnSelectionMode: editor?.isColumnSelectionMode?.() ?? appearance.columnSelection })) return;
       if (await runEditorCommand({ id, session, documentId, editor, options, appearance, update })) return true;
@@ -323,6 +336,12 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
           if (errors.length) await show({ type: 'error', message: errors.map(errorMessage).join('\n\n') });
           break;
         }
+        case 'workspace-group-file': {
+          const result = await openWorkspaceDocumentInGroup({ session, workspace, nodeId: options.nodeId, split, group: options.group });
+          if (result.opened) comparison.close();
+          if (result.errors.length) await show({ type: 'error', message: result.errors.map(errorMessage).join('\n\n') });
+          break;
+        }
         case 'new': comparison.close(); await session.newDocumentWithCapacity(); split.focus('primary'); break;
         case 'open': {
           const { errors, opened } = await session.open();
@@ -332,8 +351,8 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
         }
         case 'save': await session.save(documentId); break;
         case 'save-as': await session.save(documentId, { saveAs: true }); break;
-        case 'split-open': comparison.close(); split.open(explicitId ?? documentId); break;
-        case 'split-close': comparison.close(); split.close(); break;
+        case 'split-open': comparison.close(); split.open(explicitId ?? documentId, options.group ?? 2); break;
+        case 'split-close': comparison.close(); split.close(options.group); break;
         case 'split-swap': comparison.close(); split.swap(); break;
         case 'compare-secondary': comparison.open(session.activeId, split.secondaryId); break;
         case 'compare-tab': comparison.open(session.activeId, explicitId); break;

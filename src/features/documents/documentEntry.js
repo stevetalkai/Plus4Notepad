@@ -8,8 +8,8 @@ export async function prepareFile(session, file) {
 
 // Prepare a complete model before publishing it or releasing an existing tab.
 export function createDocumentEntry(session, file) {
-  const savedText = file.path && !file.restoreDirty ? null : file.savedText ?? (file.restoreDirty ? '' : file.text);
-  const restoreDirty = file.restoreDirty === true || !file.path && file.text !== savedText;
+  const savedText = file.savedText ?? (file.restoreDirty ? '' : file.text);
+  const restoreDirty = file.restoreDirty === true || file.text !== savedText;
   const detachedDraft = restoreDirty && (file.factory || (file.restoreDirty === true && file.savedText == null));
   const buffer = session.createBuffer(restoreDirty && !detachedDraft ? { ...file, text: savedText } : file);
   let entry;
@@ -41,12 +41,12 @@ export function createDocumentEntry(session, file) {
   }
 }
 
-export function installDocumentEntry(session, entry) {
+export function installDocumentEntry(session, entry, { activate = true } = {}) {
   const { metadata } = entry;
   session.entries.set(metadata.id, entry);
   const untitledNumber = !metadata.path && /^Untitled-(\d+)$/.exec(metadata.name);
   if (untitledNumber) session.untitledCount = Math.max(session.untitledCount, Number(untitledNumber[1]));
-  session.activeId = metadata.id;
+  if (activate || !session.entries.has(session.activeId)) session.activeId = metadata.id;
 }
 
 export function disposeDocumentEntry(entry) {

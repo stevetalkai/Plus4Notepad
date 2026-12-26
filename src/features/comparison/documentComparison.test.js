@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from '../documents/documentTestSupport.js';
-import { captureDocumentComparison, comparisonSourcesAvailable, comparisonUsesDocument } from './documentComparison.js';
+import { captureDocumentComparison, captureGroupComparison, comparisonSourcesAvailable, comparisonUsesDocument } from './documentComparison.js';
 
 function documents() {
   const result = setup();
@@ -51,6 +51,20 @@ test('an old primary ID cannot silently compare a different active tab', () => {
   session.activate(otherId);
   assert.throws(() => captureDocumentComparison(session, id, otherId), { code: 'comparisonPrimaryChanged' });
   assert.equal(captureDocumentComparison(session, otherId, id).originalId, otherId);
+});
+
+test('group comparison captures both chosen sources without changing the main active tab or their models', t => {
+  const { session, id, otherId } = documents(); t.after(() => session.dispose());
+  const third = session.add({ id: 'third', name: 'third.txt', text: 'third text' });
+  session.activate(id);
+  session.getBuffer(otherId).setValue('unsaved second');
+  const comparison = captureGroupComparison(session, otherId, third);
+  assert.equal(session.activeId, id);
+  assert.equal(comparison.originalId, otherId); assert.equal(comparison.modifiedId, third);
+  assert.equal(comparison.originalText, 'unsaved second'); assert.equal(comparison.modifiedText, 'third text');
+  assert.equal(comparisonSourcesAvailable(session, comparison), true);
+  session.remove(third); assert.equal(comparisonSourcesAvailable(session, comparison), false);
+  assert.throws(() => captureGroupComparison(session, otherId, third), { code: 'comparisonUnavailable' });
 });
 
 test('missing, disposed and restoring sources refuse comparison', () => {

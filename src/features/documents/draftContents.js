@@ -5,7 +5,7 @@ export function usesDraftFile(entry) {
   return entry.metadata.streamed || entry.buffer.getValueLength?.() > 2 * 1024 * 1024;
 }
 
-// The startup manifest and renderer checkpoint share the same immutable revision.
+// Reuse the immutable snapshot while the document revision stays the same.
 export function draftContents(session, entry) {
   const { revision, eol, encoding } = entry.metadata;
   if (!usesDraftFile(entry)) return { text: documentText(entry), encoding, eol };

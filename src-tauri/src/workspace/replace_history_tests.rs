@@ -13,6 +13,19 @@ use super::{
     search_scope::SearchScope,
 };
 use sha2::{Digest, Sha256};
+
+// Windows can keep an accepted deletion pending until another process releases
+// its last handle. Assert physical disappearance within a bounded test timeout.
+fn assert_removed(path: &std::path::Path) {
+    #[cfg(windows)]
+    for _ in 0..100 {
+        if !path.exists() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!path.exists(), "cleanup did not remove {}", path.display());
+}
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -409,7 +422,7 @@ fn clear_preserves_active_other_root_and_all_workspace_files() {
     drop(other);
     let result = store.clear_history(&plan.scope, &cancel).unwrap();
     assert_eq!(result.pruned_runs, 1);
-    assert!(!finished_dir.exists());
+    assert_removed(&finished_dir);
     assert!(active.directory.exists() && other_dir.exists());
     assert_eq!(
         fs::read(plan.scope.root_path.join("file.txt")).unwrap(),

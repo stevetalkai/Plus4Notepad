@@ -4,12 +4,14 @@ import { componentHarness, fixtureEditor } from './editorLifecycleTestSupport.js
 import * as lifecycle from './editorLifecycle.js';
 import * as lifetime from './reactResourceLifetime.js';
 import * as statistics from './statistics.js';
+import * as statisticsScheduler from './statisticsScheduler.js';
 import { SplitEditors } from '../split/SplitEditors.js';
 import { setup } from '../documents/documentTestSupport.js';
 import { annotationModel, editModel } from '../annotations/annotationTestSupport.js';
 
 async function editorHarness() {
   const instances = [], annotationEvents = [];
+  const pendingStatistics = new Set();
   const noop = () => {};
   const harness = await componentHarness('./MonacoEditor.jsx', {
     './runtime.js': { monaco: { editor: { create: () => { const editor = fixtureEditor(); instances.push(editor); return editor; }, setTheme: noop } } },
@@ -20,13 +22,16 @@ async function editorHarness() {
     './editorSelectionMenu.js': { installEditorSelectionMenu: () => noop },
     '../search/editorSearchMenu.js': { installEditorSearchMenu: () => noop },
     '../scripts/editorScriptMenu.js': { installEditorScriptMenu: () => noop },
+    '../textActions/editorTextTransformMenu.js': { installEditorTextTransformMenu: () => () => {} },
     '../ai/editorAIMenu.js': { installEditorAIMenu: () => noop },
-    '../textActions/textTransformMenu.js': { installTextTransformMenu: () => noop },
     '../../extensions.js': { contributions: () => [] },
     './columnSelection.js': { installColumnSelection: () => ({ options: () => ({}), dispose: noop }) },
     '../../i18n/zh-Hans.js': { t: (key) => key },
     './editorPreferences.js': { editorPreferenceOptions: () => ({}) },
     './statistics.js': statistics,
+    './statisticsScheduler.js': { createStatisticsScheduler: refresh => statisticsScheduler.createStatisticsScheduler(refresh, {
+      setTimer: fn => { pendingStatistics.add(fn); return fn; }, clearTimer: fn => pendingStatistics.delete(fn),
+    }) },
     '../themes/EditorThemeContext.jsx': { useEditorTheme: () => 'fixture-theme' },
     './logs/logLevelDecorations.js': { attachLogLevelDecorations: () => ({ refreshFileName: noop, dispose: noop }) },
     './fullwidthHighlight.js': { installFullwidthHighlight: () => ({ refresh: noop, dispose: noop }) },
@@ -38,7 +43,8 @@ async function editorHarness() {
   });
   const render = (props, replay = false) => harness.render(harness.exports.MonacoEditor,
     { name: 'first.txt', ending: 'LF', revision: 0, theme: 'light', editorPreferences: {}, ...props }, replay);
-  return { ...harness, render, instances, annotationEvents };
+  return { ...harness, render, instances, annotationEvents,
+    flushStatistics: () => { for (const fn of [...pendingStatistics]) { pendingStatistics.delete(fn); fn(); } } };
 }
 
 test('actual MonacoEditor registers only after model attachment; external content revision is not another ready event', async (t) => {
@@ -56,6 +62,8 @@ test('actual MonacoEditor registers only after model attachment; external conten
   h.render({ ...props, revision: 1 });
   assert.equal(ready.length, 1);
   assert.equal(h.instances.length, 1);
+  assert.equal(totals.length, 0);
+  h.flushStatistics();
   assert.equal(totals.at(-1).lines, 3);
 });
 

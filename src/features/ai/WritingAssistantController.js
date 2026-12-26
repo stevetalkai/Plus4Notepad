@@ -57,7 +57,7 @@ export class WritingAssistantController {
 
   /** Fixed main runMarkdownHumanizeFromContextMenu. */
   humanizeMarkdown = async () => {
-    const entry = this.session.entries.get(this.session.activeId);
+    const entry = captureAISnapshot(this.session, this.split)?.entry;
     if (!entry) { this.notify('app.ai_no_active_document', {}, 'warning'); return; }
     const language = entry.buffer.requestedLanguage ?? entry.buffer.getLanguageId?.();
     if (!['markdown', 'mdx'].includes(language)) { this.notify('app.markdown_humanize_requires_markdown', {}, 'warning'); return; }
@@ -68,11 +68,11 @@ export class WritingAssistantController {
     const operation = writingOperation(id);
     if (!operation || this.snapshot.running) return;
 
-    if (!await this.ai.ensureKey()) return;
-    const reused = this.openSnapshot?.documentId === this.session.activeId ? this.openSnapshot : null;
-    this.openSnapshot = null;
-    const snapshot = reused ?? captureAISnapshot(this.session, this.split);
+    const snapshot = this.openSnapshot ?? captureAISnapshot(this.session, this.split,
+      this.snapshot.open ? this.snapshot.documentId : undefined);
     if (!snapshot) { this.notify('app.ai_no_active_document', {}, 'warning'); return; }
+    if (!await this.ai.ensureKey()) return;
+    this.openSnapshot = null;
     if (!snapshot.text && !operation.allowsEmpty) { this.notify('app.ai_document_empty', {}, 'warning'); return; }
     const sourceText = snapshot.selection?.text ?? snapshot.text;
     let analysis = null;
@@ -142,7 +142,7 @@ export class WritingAssistantController {
     if (this.requestId) this.platform.cancelAiRequest(this.requestId).catch(() => {});
   };
 
-  /** Jumps the primary editor to a local finding. */
+  /** Jumps the source editor to a local finding. */
   reveal = finding => {
     const target = this.split.resolveTarget?.(this.snapshot.documentId);
     const editor = target?.editor;

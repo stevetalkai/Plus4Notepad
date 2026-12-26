@@ -62,6 +62,7 @@ function installDefaults(monaco) {
 
 function syncFunction(monaco) {
   const source = fs.readFileSync(new URL('./models.js', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
     .replace(/^import .*;\n/gm, '').replace(/^export \{.*\};\n/gm, '').replace(/export function /g, 'function ');
   return vm.runInNewContext(`${source}\n;syncModelLanguage;`, {
     monaco, languageForName, monacoLanguageId, isLargeModel, configureJSONCSupport, isJSONCFileName,

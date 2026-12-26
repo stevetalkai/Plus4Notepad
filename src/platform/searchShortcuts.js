@@ -1,4 +1,4 @@
-// Desktop menu owns the search shortcuts. Capture the same keys in the browser preview.
+// The page handles search keys which reach the webview before its native menu.
 import { shortcutKey } from './shortcutEvent.js';
 
 export function searchShortcutAction(event, platform = '') {

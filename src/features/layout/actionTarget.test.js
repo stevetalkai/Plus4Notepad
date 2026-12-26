@@ -16,7 +16,7 @@ test('global palette actions do not require a document or an editor captured fro
 });
 
 test('saving and text commands keep secondary focus while close, pin and history address the primary tab', () => {
-  for (const id of ['save', 'save-as', 'find', 'undo', 'paste', 'duplicate-line']) {
+  for (const id of ['save', 'save-as', 'find', 'undo', 'paste', 'duplicate-line', 'export-docx']) {
     assert.equal(resolveActionTarget(session, split, id).documentId, 'secondary');
   }
   for (const id of ['close', 'pin', 'close-tabs', 'history', 'file-info', 'compare-disk', 'compare-saved', 'compare-clipboard', 'split-open']) {
@@ -40,4 +40,5 @@ test('choosing a palette action retains its original primary or focused target a
   assert.equal(capturedCommandTarget('compare-clipboard', primary, focused), primary);
   assert.equal(capturedCommandTarget('save', primary, focused), focused);
   assert.equal(capturedCommandTarget('duplicate-line', primary, focused), focused);
+  assert.equal(capturedCommandTarget('export-docx', primary, focused), focused);
 });

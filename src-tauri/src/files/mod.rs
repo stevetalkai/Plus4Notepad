@@ -8,14 +8,19 @@ pub use codec::decode as decode_file_bytes;
 #[cfg(test)]
 mod codec_tests;
 pub mod commands;
+mod comparison_recovery;
 pub mod disk_commands;
 pub mod disk_state;
 #[cfg(test)]
 mod disk_tests;
 pub mod drafts;
+mod editor_groups;
 pub mod encoding_commands;
 pub mod file_info_commands;
 pub mod history_commands;
+pub mod live_drafts;
+#[cfg(test)]
+mod live_drafts_tests;
 pub mod opened;
 pub mod recent;
 #[cfg(test)]

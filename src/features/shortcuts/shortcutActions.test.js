@@ -20,6 +20,8 @@ function fixture() {
   session.save = async (_id, options) => reached.push(options?.saveAs ? 'save-as' : 'save');
   session.close = hit('close'); session.reopenClosed = hit('reopen');
   comparison.close = () => {}; split.focus = () => {};
+  split.setLayout = value => reached.push(`editor-layout-${value}`);
+  split.openNext = hit('editor-group-next');
   annotations.handleAction = hit('annotation');
   search.controller.openSearch = hit('search'); folderSearch.store.requestFocus = hit('workspace-search');
   scripts.actions.runShortcut = number => reached.push(`script-slot-${number}`);

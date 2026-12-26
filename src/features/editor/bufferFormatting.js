@@ -54,8 +54,12 @@ export function attachBufferFormatting(model, file) {
   model.replaceUndoable = (text, ending) => {
     model.pushStackElement();
     const target = ending === 'CRLF' ? 1 : 0;
-    if (model.getEOL() !== (target ? '\r\n' : '\n')) model.pushEOL(target);
+    const changingEOL = model.getEOL() !== (target ? '\r\n' : '\n');
+    // Monaco's undo/redo offsets expand safely before a replacement and
+    // contract safely after it. The opposite order can duplicate a last line.
+    if (changingEOL && target === 1) model.pushEOL(target);
     model.pushEditOperations([], [{ range: model.getFullModelRange(), text, forceMoveMarkers: true }], () => null);
+    if (changingEOL && target === 0) model.pushEOL(target);
     remember(text, ending);
     model.pushStackElement();
   };

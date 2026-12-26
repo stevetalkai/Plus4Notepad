@@ -1,8 +1,9 @@
 use super::{commands::check_window, paths, session::Context, WorkspaceSessions};
-use crate::files::{decode_file_bytes, FileError};
+use crate::files::{decode_file_bytes, opened, DocumentFile, FileError, FileRecord, FileSessions};
 use cap_std::fs::Metadata;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::path::PathBuf;
 use tauri::{State, WebviewWindow};
 
 // Fixed main TextDocument.swift:51-61 / WorkspaceFileIO.swift:35-37.
@@ -25,6 +26,10 @@ pub struct ComparisonRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilePreview {
+    // Native extensions keep the authorized path, including non-UTF-8 names.
+    // The display string must never be reconstructed into a write target.
+    #[serde(skip)]
+    native_path: PathBuf,
     name: String,
     path: String,
     text: String,
@@ -41,6 +46,12 @@ pub struct ComparisonPreview {
     node_id: String,
     left: FilePreview,
     right: FilePreview,
+}
+
+pub struct RegisteredComparison {
+    pub left: DocumentFile,
+    pub right: DocumentFile,
+    pub owned_ids: Vec<String>,
 }
 
 fn version(bytes: &[u8]) -> String {
@@ -82,6 +93,7 @@ fn read_preview(context: &Context) -> Result<(FilePreview, Metadata), FileError>
     }
     Ok((
         FilePreview {
+            native_path: path.clone(),
             name: path
                 .file_name()
                 .unwrap_or_default()
@@ -109,6 +121,60 @@ fn verify_version(context: &Context, expected: &str) -> Result<(), FileError> {
 }
 
 impl WorkspaceSessions {
+    /// Native extension API: verified workspace reads become ordinary file
+    /// records, without adding visible tabs or trusting frontend paths.
+    pub fn register_comparison_files(
+        &self,
+        files: &FileSessions,
+        workspace_id: &str,
+        left_node_id: &str,
+        right_node_id: &str,
+    ) -> Result<RegisteredComparison, FileError> {
+        let request = ComparisonRequest {
+            workspace_id: workspace_id.into(),
+            baseline_node_id: left_node_id.into(),
+            node_id: right_node_id.into(),
+        };
+        self.map_comparison_with_hooks(
+            &request,
+            || {},
+            || {},
+            |preview| {
+                let input = [preview.left, preview.right]
+                    .into_iter()
+                    .map(|file| {
+                        (
+                            FileRecord {
+                                path: file.native_path,
+                                encoding: file.encoding,
+                                bom: file.bom,
+                                version: file.version,
+                                saved_text: file.text.clone().into(),
+                                stream: None,
+                                path_uncertain: false,
+                                path_uncertain_code: "workspaceRenameIncomplete",
+                            },
+                            file.text,
+                        )
+                    })
+                    .collect();
+                let mut registered = opened::register_many(files, input)?;
+                let owned_ids = registered
+                    .iter()
+                    .filter(|(_, owned)| *owned)
+                    .map(|(file, _)| file.id.clone())
+                    .collect();
+                let right = registered.pop().expect("two comparison files").0;
+                let left = registered.pop().expect("two comparison files").0;
+                Ok(RegisteredComparison {
+                    left,
+                    right,
+                    owned_ids,
+                })
+            },
+        )
+    }
+
     pub(super) fn preview_comparison(
         &self,
         request: &ComparisonRequest,
@@ -130,6 +196,16 @@ impl WorkspaceSessions {
         between_reads: impl FnOnce(),
         before_result: impl FnOnce(),
     ) -> Result<ComparisonPreview, FileError> {
+        self.map_comparison_with_hooks(request, between_reads, before_result, Ok)
+    }
+
+    fn map_comparison_with_hooks<R>(
+        &self,
+        request: &ComparisonRequest,
+        between_reads: impl FnOnce(),
+        before_result: impl FnOnce(),
+        finish: impl FnOnce(ComparisonPreview) -> Result<R, FileError>,
+    ) -> Result<R, FileError> {
         if request.baseline_node_id == request.node_id {
             return Err(FileError::new(
                 "workspaceNode",
@@ -163,13 +239,17 @@ impl WorkspaceSessions {
                 return Err(paths::changed());
             }
         }
-        Ok(ComparisonPreview {
+        let result = finish(ComparisonPreview {
             workspace_id: request.workspace_id.clone(),
             baseline_node_id: request.baseline_node_id.clone(),
             node_id: request.node_id.clone(),
             left,
             right,
-        })
+        });
+        // Native registration must finish before close/switch can invalidate
+        // the workspace whose opaque nodes authorized these paths.
+        drop(session);
+        result
     }
 }
 

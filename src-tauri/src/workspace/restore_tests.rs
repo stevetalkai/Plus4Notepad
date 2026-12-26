@@ -275,6 +275,10 @@ fn removing_a_recent_only_record_before_open_commit_rejects_it_without_replacing
     );
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows locks open ancestor directories; replacement setup is unavailable"
+)]
 #[test]
 fn stale_open_saved_or_replaced_directory_before_commit_cannot_replace_current_root() {
     let (folder, path, root_path, record_id) = prepared();

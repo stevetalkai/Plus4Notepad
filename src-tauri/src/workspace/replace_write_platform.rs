@@ -83,7 +83,10 @@ pub fn replace_existing(parent: &Dir, source: &File, old: &OsStr, new: &OsStr) -
             os::windows::{ffi::OsStrExt, io::AsRawHandle},
         };
         use windows_sys::{
-            Wdk::Storage::FileSystem::{FileRenameInformation, FILE_RENAME_INFORMATION},
+            Wdk::Storage::FileSystem::{
+                FileRenameInformationEx, FILE_RENAME_INFORMATION, FILE_RENAME_POSIX_SEMANTICS,
+                FILE_RENAME_REPLACE_IF_EXISTS,
+            },
             Win32::System::IO::IO_STATUS_BLOCK,
         };
         let filename: Vec<u16> = new.encode_wide().collect();
@@ -99,7 +102,9 @@ pub fn replace_existing(parent: &Dir, source: &File, old: &OsStr, new: &OsStr) -
         // SAFETY: aligned allocation includes the complete UTF-16 name. Both handles live
         // through the synchronous NT operation; RootDirectory keeps the name relative.
         unsafe {
-            (*info).Anonymous.ReplaceIfExists = true;
+            // Keep the checked original handle open across the atomic commit.
+            // The legacy class rejects replacement while that handle exists.
+            (*info).Anonymous.Flags = FILE_RENAME_REPLACE_IF_EXISTS | FILE_RENAME_POSIX_SEMANTICS;
             (*info).RootDirectory = parent.as_raw_handle();
             (*info).FileNameLength = (filename.len() * size_of::<u16>()) as u32;
             debug_assert!(
@@ -116,7 +121,7 @@ pub fn replace_existing(parent: &Dir, source: &File, old: &OsStr, new: &OsStr) -
                 &mut status_block,
                 info.cast(),
                 size,
-                FileRenameInformation,
+                FileRenameInformationEx,
             )
         }
     }

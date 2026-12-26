@@ -112,3 +112,22 @@ test('humanizer runs publish local findings first; layout operations need Pro', 
   await layout.controller.run('markdownFormat');
   assert.equal(layout.requests.length, 1);
 });
+
+test('writing assistant keeps the opened group selection across settings and later focus changes', async () => {
+  const f = fixture({ text: 'alpha\nbeta', selection: { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 } });
+  const { session, split, ai } = f.controller;
+  const source = session.entries.get('doc'), editor = split.resolveTarget('doc').editor;
+  const main = { buffer: { getValue: () => 'MAIN', isDisposed: () => false }, metadata: { id: 'main', name: 'm.txt' } };
+  session.entries.set('main', main); session.activeId = 'main';
+  let focused = 'doc';
+  split.resolveTarget = (id = focused) => ({ documentId: id, model: session.entries.get(id)?.buffer,
+    role: id === 'doc' ? 'quaternary' : 'primary', editor: id === 'doc' ? editor : null });
+  ai.ensureKey = async () => { focused = 'main'; return {}; };
+  assert.equal(f.controller.open(), true);
+  await f.controller.run('clarity');
+  assert.equal(f.requests[0].userText, '<text>\nbeta\n</text>');
+  await f.controller.run('clarity');
+  assert.equal(f.requests[1].userText, '<text>\nbeta\n</text>');
+  await f.controller.apply();
+  assert.equal(source.buffer.getValue(), 'alpha\nNEW'); assert.equal(main.buffer.getValue(), 'MAIN');
+});

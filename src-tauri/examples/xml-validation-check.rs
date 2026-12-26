@@ -26,7 +26,7 @@ extern "C" {}
 #[link(name = "xml2", kind = "static")]
 extern "C" {}
 #[cfg(target_env = "msvc")]
-#[link(name = "libxml2", kind = "static")]
+#[link(name = "libxml2s", kind = "static")]
 extern "C" {}
 #[cfg(windows)]
 #[link(name = "icu")]

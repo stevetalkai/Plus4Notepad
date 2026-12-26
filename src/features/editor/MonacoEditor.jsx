@@ -8,11 +8,13 @@ import { installEditorSelectionMenu } from './editorSelectionMenu.js';
 import { installEditorSearchMenu } from '../search/editorSearchMenu.js';
 import { installEditorScriptMenu } from '../scripts/editorScriptMenu.js';
 import { installEditorAIMenu } from '../ai/editorAIMenu.js';
+import { installEditorTextTransformMenu } from '../textActions/editorTextTransformMenu.js';
 import { installColumnSelection } from './columnSelection.js';
 import { t } from '../../i18n/zh-Hans.js';
 import { contributions } from '../../extensions.js';
 import { editorPreferenceOptions } from './editorPreferences.js';
 import { getDocumentStatistics, getSelectionStatistics, invalidateDocumentStatistics } from './statistics.js';
+import { createStatisticsScheduler } from './statisticsScheduler.js';
 import { useEditorTheme } from '../themes/EditorThemeContext.jsx';
 import { attachLogLevelDecorations } from './logs/logLevelDecorations.js';
 import './logs/logLevels.css';
@@ -20,7 +22,6 @@ import { installFullwidthHighlight } from './fullwidthHighlight.js';
 import './fullwidthHighlight.css';
 import { installAnnotations } from '../annotations/installAnnotations.js';
 import { bindEditorDocument, registerEditorInstance, rememberEditorView } from './editorLifecycle.js';
-import { installTextTransformMenu } from '../textActions/textTransformMenu.js';
 
 export function MonacoEditor({ model, name, ending, revision, theme, themePackId, minimap, columnSelection,
   editorPreferences, annotationStore, documentId, onAnnotationMenu,
@@ -83,7 +84,7 @@ export function MonacoEditor({ model, name, ending, revision, theme, themePackId
       if (signature !== lastOptions) { lastOptions = signature; instance.updateOptions(options); }
     };
     updatePerformance.current = performance;
-    const statistics = () => {
+    const statisticsScheduler = createStatisticsScheduler(() => {
       const current = instance.getModel();
       if (!current || current.isDisposed()) return;
       const position = instance.getPosition() ?? { lineNumber: 1, column: 1 };
@@ -99,7 +100,8 @@ export function MonacoEditor({ model, name, ending, revision, theme, themePackId
         tabSize: current.getOptions().tabSize,
         large: isLargeModel(current),
       });
-    };
+    });
+    const statistics = statisticsScheduler.request;
     refreshStatistics.current = statistics;
     // Preferences can change while the effective language stays the same.
     instance.refreshDocumentStatistics = statistics;
@@ -116,12 +118,14 @@ export function MonacoEditor({ model, name, ending, revision, theme, themePackId
     const removeSearchMenu = installEditorSearchMenu(instance, (id) => callbacks.current.onEditorAction?.(id));
     const removeScriptMenu = installEditorScriptMenu(instance, (id) => callbacks.current.onEditorAction?.(id));
     const removeAIMenu = installEditorAIMenu(instance, (id) => callbacks.current.onEditorAction?.(id));
-    const removeTransforms = installTextTransformMenu(instance, id => callbacks.current.onEditorAction?.(id));
+    const removeTextTransforms = installEditorTextTransformMenu(instance, (id) => callbacks.current.onEditorAction?.(id));
     // Extensions add context menu items through `editorMenus: [(editor, onAction) => remove]`.
     const removeExtensionMenus = contributions('editorMenus').map(install => install(instance, (id) => callbacks.current.onEditorAction?.(id)));
     return () => {
+      statisticsScheduler.dispose();
       cursor.dispose(); selection.dispose(); content.dispose(); changedModel.dispose(); language.dispose(); options.dispose(); removeShortcuts();
-      focus.dispose(); removeClipboard(); removeSelectionMenu(); removeSearchMenu(); removeScriptMenu(); removeAIMenu(); removeTransforms(); removeExtensionMenus.forEach(remove => remove()); columnMode.dispose();
+      focus.dispose(); removeClipboard(); removeSelectionMenu(); removeSearchMenu(); removeScriptMenu(); removeAIMenu(); removeExtensionMenus.forEach(remove => remove()); columnMode.dispose();
+      removeTextTransforms();
       highlight.dispose();
       tools.forEach(tool => tool.dispose());
       documentTools.current = [];

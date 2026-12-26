@@ -44,16 +44,10 @@ struct Writing {
     index: u64,
     bytes: u64,
 }
-#[derive(Default)]
-struct References {
-    manifest: HashSet<uuid::Uuid>,
-    renderer: HashSet<uuid::Uuid>,
-    seen: HashMap<uuid::Uuid, u8>,
-}
 pub struct Drafts {
     dir: PathBuf,
     writing: Mutex<HashMap<uuid::Uuid, Writing>>,
-    references: Mutex<References>,
+    references: Mutex<HashSet<uuid::Uuid>>,
 }
 impl Drafts {
     pub fn new(dir: PathBuf) -> Self {
@@ -73,32 +67,15 @@ impl Drafts {
         }
         Ok(())
     }
-    // Both consumers are ordered. Once both have accepted and released a revision,
-    // neither queue can ask for it again; an undo gets a new snapshot token.
-    pub fn retain(&self, manifest: bool, next: HashSet<uuid::Uuid>) {
+    // Replace references only after the new manifest is durable.
+    pub fn retain(&self, next: HashSet<uuid::Uuid>) {
         let Ok(mut refs) = self.references.lock() else {
             return;
         };
-        let bit = if manifest { 1 } else { 2 };
-        for id in &next {
-            *refs.seen.entry(*id).or_default() |= bit;
+        for id in refs.difference(&next) {
+            let _ = fs::remove_file(self.path(*id));
         }
-        let old = if manifest {
-            std::mem::replace(&mut refs.manifest, next)
-        } else {
-            std::mem::replace(&mut refs.renderer, next)
-        };
-        for id in old {
-            if refs.seen.get(&id) != Some(&3)
-                || refs.manifest.contains(&id)
-                || refs.renderer.contains(&id)
-            {
-                continue;
-            }
-            if fs::remove_file(self.path(id)).is_ok() {
-                refs.seen.remove(&id);
-            }
-        }
+        *refs = next;
     }
     // Only run on a new process after successfully reading its manifest. Tokens
     // used by the running renderer can still be needed by a pending recovery.

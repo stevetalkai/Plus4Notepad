@@ -18,6 +18,7 @@ export const TOOLBAR_GROUPS = [
     { id: 'preview', key: 'preview', iconKey: 'md-preview' },
     { id: 'history', key: 'file_history', iconKey: 'history' },
     { id: 'compare', key: 'compare', iconKey: 'diff' },
+    { id: 'editor-layout', key: 'editor_layout', iconKey: 'diff' },
   ].map(item => ({ ...item, color: 'edit' })),
   [
     { id: 'ai', key: 'ai', iconKey: 'ai', color: 'edit' },

@@ -1,5 +1,5 @@
 import { isEditorTargetValid } from '../split/editorTarget.js';
-import { EDITOR_ROLES } from '../split/editorGroups.js';
+import { EDITOR_ROLES, roleDocumentId } from '../split/editorGroups.js';
 
 // Monaco 0.54 CommonFindController.ID / getState / closeFindWidget are provided
 // by the findController contribution already imported in editor/runtime.js.
@@ -9,7 +9,7 @@ export function closeBuiltinFindWidgets({ session, split, target }) {
   const entry = session.entries.get(target?.documentId);
   let invalidated = false;
   const observers = [];
-  const documentId = role => role === 'primary' ? session.activeId : split[`${role}Id`];
+  const documentId = role => roleDocumentId(split, role);
   const valid = captured => !invalidated && !split.disposed && !captured.editor?.isDisposed?.()
     && split.reference(captured.role)?.current === captured.editor
     && documentId(captured.role) === captured.documentId
@@ -20,7 +20,7 @@ export function closeBuiltinFindWidgets({ session, split, target }) {
     if (!valid(original)) return false;
     observers.push(original.editor.onDidChangeModel?.(() => { invalidated = true; }),
       original.editor.onDidDispose?.(() => { invalidated = true; }));
-    const captured = EDITOR_ROLES.map(role => ({ role, documentId: documentId(role),
+    const captured = (split.visibleRoles?.() ?? EDITOR_ROLES).map(role => ({ role, documentId: documentId(role),
       editor: split.reference(role)?.current, model: split.reference(role)?.current?.getModel(),
       entry: session.entries.get(documentId(role)) }));
     captured.sort((left, right) => Number(left.editor === target.editor) - Number(right.editor === target.editor));

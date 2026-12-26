@@ -61,7 +61,12 @@ pub fn generate() {
         .define("LIBXML2_WITH_VALID", "ON")
         .define("LIBXML2_WITH_SCHEMAS", "ON");
     if target == "windows" {
-        config.define("CMAKE_MODULE_PATH", root.join("vendor/cmake"));
+        config.define(
+            "CMAKE_MODULE_PATH",
+            root.join("vendor/cmake")
+                .to_string_lossy()
+                .replace('\\', "/"),
+        );
     }
     let installed = config.build();
     let bridge = root.join("src/xml_validation/engine");
@@ -71,15 +76,15 @@ pub fn generate() {
         .include(installed.join("include/libxml2"))
         .define("LIBXML_STATIC", None)
         .flag_if_supported("-fvisibility=hidden")
-        .flag_if_supported("-std=c11")
+        .std("c11")
         .compile("notepad_xml_bridge");
     println!(
         "cargo:rustc-link-search=native={}",
         installed.join("lib").display()
     );
-    // Upstream sets PREFIX lib even on MSVC (libxml2.lib, not xml2.lib).
+    // MSVC's static Release build adds the "s" postfix to the "lib" prefix.
     let library = if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        "libxml2"
+        "libxml2s"
     } else {
         "xml2"
     };
