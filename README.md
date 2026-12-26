@@ -1,34 +1,83 @@
-# notePad++++ — Text editor for macOS, Windows, and Linux
+# Plus4Notepad
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [Build from source](#development)
 
-notePad++++ (also known as notePad4plus) is an independent Notepad++ alternative for Mac. This repository contains the **free, open-source edition for Windows and Linux**. It opens text files up to 2 GiB, backs up files before folder-wide replacements, and previews Markdown as you type.
+**Plus4Notepad** (also known as **notePad++++**) is a text editor for macOS, Windows, and Linux. Search a 1 GB log, edit a column in one pass, or compare two drafts side by side. This repository contains the **free, open-source Windows and Linux edition**.
 
-[Downloads](#downloads) · [Open-source features](#features)
+## Downloads
+
+[**Windows x64 · Lite**](https://github.com/stevetalkai/Plus4Notepad/releases/tag/v0.1.0-windows-lite.1)　·　[**Linux amd64 · DEB preview**](https://github.com/stevetalkai/Plus4Notepad/releases/tag/v0.1.0-deb.1)　·　[**Mac App Store**](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12)　·　[China mainland store](https://apps.apple.com/cn/app/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12)
+
+## Features
+
+<a href="https://notepad-plus-plus-mac.com/github/readme-en/#mac-features">
+  <picture>
+    <source media="(max-width: 720px)" srcset="docs/tour/en-compact.webp">
+    <img src="docs/tour/en.webp" width="960" alt="Ten Mac features including tabs, column editing, 1 GB log search, Markdown and HTML previews, four panes, file comparison, CSV editing, JSON browsing, and batch scripts (Pro)">
+  </picture>
+</a>
+
+[Explore the 10 cards on the Mac website](https://notepad-plus-plus-mac.com/github/readme-en/#mac-features) to zoom in. Running a script across a folder on Mac requires Pro or an active trial.
+
+<details>
+<summary>What each card shows</summary>
+
+| In the Mac app | Try it |
+| --- | --- |
+| Workspace & tabs | Open the project folder and switch from a JSON file to a SQL script without leaving the window. |
+| Column editing | Select the aligned `PENDING` entries and type `CHECKED` once. |
+| Search a log | In the 1 GB sample, find `END-1GB-OK` on line 10,000,000. |
+| Markdown | Follow a heading from its source to the live preview. |
+| HTML | Edit the heading on the left and watch the page update on the right. |
+| Four panes | Keep a checklist and notes above two editable drafts. |
+| Compare files | Spot the interval that changed from `60` to `15`. |
+| CSV | Double-click a temperature in the table and press Return to update the source. |
+| JSON | Copy the value `North Bay` or its path `$.station.name`. |
+| Batch scripts · Pro | Preview which files a script would change before writing anything. |
+
+</details>
+
+### Free edition for Windows and Linux
+
+- **Search and replace** across a folder. Review matches before writing. The editor backs up the files it changes.
+- **Edit large files** up to 2 GiB, compare versions, and arrange documents in up to four panes.
+- **Work with data** in CSV and TSV tables, browse a JSON tree, or inspect SQL statements.
+- **Preview Markdown and HTML** beside the source. Check tables, diagrams, and headings as you type.
+
+<details>
+<summary>Ubuntu screenshot, file limits, and more free features</summary>
+
+Expand `settings` in the JSON tree to check the retry count and timeout beside the source.
+
+![Ubuntu edition showing config.json beside a JSON tree with 5 retries and a 45-second timeout](docs/screenshots/ubuntu-json-preview.webp)
+
+The DEB preview was tested on Ubuntu 24.04 LTS and Debian 13. On Windows, right-click a folder in File Explorer to open a workspace. On Linux, select the editor in the folder’s **Open With** menu.
+
+- **Large files.** The editor reads logs in chunks starting at 16 MiB and other text files in chunks above 32 MiB. Search, editing, Save As, and split views stay available. Some previews are limited.
+- **Tabs and history.** Open up to 100 tabs. Pin files, reopen drafts, or compare a tab with the clipboard, an earlier version, or a file on disk. The editor keeps a history copy before saving a regular file. A sudden shutdown can lose the most recent edits.
+- **Encodings.** Choose UTF-8, UTF-16, GBK, GB18030, Big5, Shift-JIS, or another supported encoding. You can change line endings and review external changes before saving.
+- **Workspaces.** Jump to a file, bookmark a line, search a subfolder, or check the history of folder replacements. Log highlighting distinguishes `ERROR`, `WARN`, and `INFO`.
+- **Scripts.** Use the built-in text tools or write JavaScript. Scripts run in a separate process without file or network access. Confirm the result before applying it to your document.
+- **Documents.** Format and search JSON, JSONC, and JSON5. Check YAML syntax and validate XML. Edit Markdown tables and links, insert images, render Mermaid diagrams, or browse an HTML document’s structure.
+- **Code.** Makefile and CMake editing includes highlighting, folding, indentation, and symbol navigation.
+- **Export.** Print or export to HTML, PDF, or a long image. The free edition adds a watermark to PDFs and long images.
+- **Optional AI tools.** Translation, summaries, writing suggestions, and code explanations send the selection or current document to the provider you configure. Its pricing applies.
+- **Interface.** Choose from 11 languages, light and dark themes, focus mode, snippets, a command palette, and a customizable toolbar.
+
+</details>
+
+### On a Mac
+
+[Mac overview](https://notepad-plus-plus-mac.com/github/readme-en/) · [Notepad++ shortcuts and examples for Mac](https://notepad-plus-plus-mac.com/github/readme-en/guide/?utm_source=github&utm_medium=referral&utm_campaign=notepad_for_mac&utm_content=readme_en) · [Download the five sample files](https://notepad-plus-plus-mac.com/samples/notepad-mac-feature-demo.zip)
+
+The Mac app is an independent alternative to Notepad++. It is free to download with optional Pro features.
+
+<details>
+<summary>See the Mac workspace, four-pane layout, and HTML source navigation</summary>
 
 ![Mac workspace with project files, a column of filenames selected in Markdown, and the rendered table alongside it](docs/screenshots/macos-workspace.webp)
 
 *On macOS, the blue line connects the Markdown table you're editing to its live preview.*
-
-## Downloads
-
-- **macOS** — Free download with optional Pro features. [Mac App Store](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12) · [China mainland store](https://apps.apple.com/cn/app/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12) · [Mac overview](https://notepad-plus-plus-mac.com/github/readme-en/)
-- **Windows x64**: [Download Lite](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-windows-lite.1).
-- **Linux amd64**: [Download the DEB preview](https://github.com/stevetalkai/notepad4plus/releases/tag/v0.1.0-deb.1), tested on Ubuntu 24.04 LTS and Debian 13.
-- [Build the Windows or Linux edition from source](#development).
-
-## Switching from Notepad++ on Windows to a Mac
-
-The [Notepad++ for Mac guide](https://notepad-plus-plus-mac.com/github/readme-en/guide/?utm_source=github&utm_medium=referral&utm_campaign=notepad_for_mac&utm_content=readme_en) maps Windows shortcuts to their Mac equivalents and shows how to compare two drafts, edit a column, and search across files in notePad++++.
-
-<details>
-<summary>Mac App Store · 4.8 out of 5 from 673 ratings as of December 16, 2026. About 37,400 first-time downloads from January 1 through December 14, 2026.</summary>
-
-![Mac App Store rating distribution for notePad++++, averaging 4.8 out of 5 across 673 ratings](docs/screenshots/macos-rating.png)
-
-</details>
-
-## Feature highlights
 
 ### Review two drafts in one window
 
@@ -42,7 +91,10 @@ All three cards share the same markup. Turn on **Preview and code location** and
 
 ![A blue line connects Creek Bridge in the HTML preview to its heading on line 23](docs/screenshots/macos-html-locator.webp)
 
-## Try it on a Mac with five sample files
+</details>
+
+<details>
+<summary>Try column editing and regex replacement with five files</summary>
 
 [Download the sample files (ZIP)](https://notepad-plus-plus-mac.com/samples/notepad-mac-feature-demo.zip) and unzip them. Open only the `inputs` folder as your workspace to keep the reference files in `expected` out of the search.
 
@@ -64,28 +116,16 @@ Check your result against `expected/03-search-replace.txt`. The online compariso
 
 ![Online comparison with customer_id in red on the left and client_id in green on the right, preserving all four numbers](docs/screenshots/customer-id-comparison.webp)
 
-## Features
+</details>
 
-The following features apply to the open-source Windows and Linux edition. Here it is on Ubuntu. Expand `settings` in the JSON tree to check the retry count and timeout beside the source.
+<details>
+<summary>View past Mac App Store ratings and downloads</summary>
 
-![Ubuntu edition showing config.json beside a JSON tree with 5 retries and a 45-second timeout](docs/screenshots/ubuntu-json-preview.webp)
+Mac App Store · 4.8 out of 5 from 673 ratings as of December 16, 2026. About 37,400 first-time downloads from January 1 through December 14, 2026.
 
-Open up to 100 tabs. When you quit, the editor keeps unsaved new documents and changes to existing files so you can pick up where you left off. If it fails to save the drafts, it shows a warning and keeps the window open.
+![Mac App Store rating distribution for notePad++++, averaging 4.8 out of 5 across 673 ratings](docs/screenshots/macos-rating.png)
 
-- **Large files** open in chunks starting at 16 MiB for `.log` files and above 32 MiB for other text files, up to 2 GiB per file. You can edit, save, use Save As, search, and work in split views. Large-file mode limits document previews.
-- **Logs and folder search** offer ERROR, WARN, and INFO highlighting. Search a folder from disk or choose a subfolder in the workspace tree.
-- **Desktop integration** lets you right-click a folder in Windows File Explorer to open it as a workspace. On Linux, the `.deb` package adds the editor to the list of apps that can open folders.
-- **Editing** supports tabs, pinned tabs, side-by-side and stacked splits, and a four-pane grid with saved layouts and pane sizes. Send tabs or files from the tree to groups 1–4, or compare and swap adjacent groups. Choose from common encodings and line endings, including UTF-8, UTF-16, GBK, GB18030, Big5, and Shift-JIS. The editor alerts you to changes on disk and saves a history copy before writing a regular file, so you can compare or restore it.
-- **Compare** tabs, saved versions, clipboard text, and files on disk side by side or inline.
-- **Workspaces** include a file tree that loads on demand, Quick Open, folder search and replace, bookmarks, and line markers. Folder replacement saves a backup first and records each run.
-- **Scripts** include 46 built-in text-processing scripts and support custom JavaScript. Scripts run in a separate process with file and network access blocked. The editor applies the results after you confirm them.
-- **Structured documents** support browsing, formatting, and searching JSON, JSONC, and JSON5. You can also browse YAML and check its syntax, validate XML, and preview SQL.
-- **Markdown and HTML** offer live previews. Markdown includes a table of contents with source navigation, table and link editing, document checks, and image insertion. You can turn a new plain-text document into Markdown when pasting an image and save it before inserting the image. Previews follow the editor theme. Mermaid diagrams render in order, with separate settings for previews and exports. HTML includes a document structure panel.
-- **Text and build files** have four groups of text transformations in the context menu. Makefile and CMake support includes syntax highlighting, folding, indentation, symbol navigation, and default filenames.
-- **Export** to HTML, PDF, or a long image, and print documents. PDF and long image exports carry a watermark.
-- **AI tools** can translate, summarize, correct grammar, polish text, explain code, and assist with writing. These features send the selection or current document to the service you configure. That service's pricing applies.
-- **Interface** options include 11 languages, light and dark themes, focus mode, snippets, and a command palette. Hide individual toolbar buttons or switch to a compact toolbar and restore it later. The app remembers these choices. The status bar lets you view, copy, or clear the last 100 messages.
-- **Recovery** reloads the interface after a renderer error and restores unsaved text, editor groups, and comparison views from the app's in-memory copy. It can reload up to three times in 60 seconds. Updates for typical documents are grouped about every 500 milliseconds. Larger drafts are saved locally in chunks after about three seconds of inactivity. A normal quit saves the latest draft. An unexpected shutdown can lose recent unsaved input.
+</details>
 
 ## Development
 
@@ -105,7 +145,9 @@ npm run tauri dev       # Run the desktop development build
 npm run dev             # Preview the interface in a browser with file access disabled
 ```
 
-Run `npm run tauri build` on Windows or Linux to create installers. The build bundles licenses and source links for third-party dependencies in `third-party-licenses/Notices.txt`. Distribute the corresponding source code alongside any free-edition installer you publish. [Third-party licenses](THIRD_PARTY.md)
+On Ubuntu or Debian, run `npm run build:deb` to create a deb package. This command declares the ICU runtime matching the build system, such as `libicu74` on Ubuntu 24.04. Build and test on the target distribution. For the Windows installer or Linux AppImage, use `npm run tauri build`.
+
+The build bundles licenses and source links for third-party dependencies in `third-party-licenses/Notices.txt`. Distribute the corresponding source code alongside any free-edition installer you publish. [Third-party licenses](THIRD_PARTY.md)
 
 ## Tests and checks
 
@@ -131,7 +173,7 @@ cargo fmt --check
 | `src/features/toolbar/`, `statusHistory/` | Toolbar visibility settings and status message history |
 | `src/features/buildLanguages/`, `textActions/` | Makefile and CMake language support and context-menu text transformations |
 | `src/features/preview/`, `markdownPreview/core/mermaidRenderer.js` | Preview colors and sequential Mermaid rendering |
-| `src/features/documents/RendererCheckpoint.js`, `useRendererViewRecovery.js` | Send changed documents only and restore group layouts, views, and comparisons after reload |
+| `src/features/documents/SessionPersistence.js`, `useRendererViewRecovery.js` | Persist drafts and restore group layouts, views, and comparisons after reload |
 | `src/features/layout/workspaceExtensions.js` | Fields supported by main-window extensions |
 | `src/platform/` | Desktop commands, menus, and window events |
 | `src/i18n/` | Interface strings in 11 languages under `locales/*.json`, with keys prefixed by `app.` |
@@ -139,7 +181,7 @@ cargo fmt --check
 | `src-tauri/src/files/` | File access, encoding, version checks, and safe writes |
 | `src-tauri/src/workspace/` | File tree, index, folder search and replace, backups, and run history |
 | `src-tauri/src/scripts/` | Script library and restricted execution process |
-| `src-tauri/src/renderer_recovery/` | Detect renderer errors, limit reloads, and retain an in-memory copy for recovery |
+| `src-tauri/src/webview_recovery.rs` | Detect renderer exits and limit automatic reloads |
 | `src-tauri/src/api/` | Public interfaces for applications that wrap the shared library |
 | `src-tauri/capabilities/` | Commands the main window can call |
 
