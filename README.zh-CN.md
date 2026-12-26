@@ -6,7 +6,7 @@
 
 ## 下载
 
-[**Windows x64 轻量版**](https://github.com/stevetalkai/Plus4Notepad/releases/tag/v0.1.0-windows-lite.1)　·　[**Linux amd64 预览版（DEB）**](https://github.com/stevetalkai/Plus4Notepad/releases/tag/v0.1.0-deb.1)　·　[**Mac App Store**](https://apps.apple.com/cn/app/id6759166160?pt=118772193&ct=gh_readme_zh_direct&mt=12)
+[**Windows 微软商店**](https://apps.microsoft.com/detail/9N846KDHB6X3)　·　[**Linux amd64 预览版（DEB）**](https://github.com/stevetalkai/Plus4Notepad/releases/tag/v0.1.0-deb.1)　·　[**Mac App Store**](https://apps.apple.com/cn/app/id6759166160?pt=118772193&ct=gh_readme_zh_direct&mt=12)
 
 ## 功能
 
@@ -17,16 +17,16 @@
   </picture>
 </a>
 
-[到英文官网逐张放大这 10 张卡片](https://notepad-plus-plus-mac.com/en/#mac-features)。图中展示的是 Mac 版，其中对整个文件夹运行脚本需要 Pro 或有效试用资格。
+[到英文官网逐张放大这 10 张卡片](https://notepad-plus-plus-mac.com/en/#mac-features)。Mac 版对整个文件夹运行脚本需要 Pro 或有效试用资格。
 
 <details>
-<summary>查看每张卡片的操作示例</summary>
+<summary>查看这 10 项 Mac 功能的操作示例</summary>
 
 | Mac 版功能 | 试一试 |
 | --- | --- |
 | 工作区与标签页 | 打开项目文件夹，在同一个窗口里切换 JSON 文件和 SQL 脚本。 |
 | 按列编辑 | 框选多行对齐的 `PENDING`，只输入一次 `CHECKED` 就能全部替换。 |
-| 搜索日志 | 在示例中的 1 GB 日志里搜索 `END-1GB-OK`，跳到第 1,000 万行。 |
+| 搜索日志 | 在示例中的 1 GB 日志里搜索 `END-1GB-OK`，跳到第 1000 万行。 |
 | Markdown 同步预览 | 沿着蓝线，从源码中的标题找到预览里的同一处。 |
 | HTML 实时预览 | 在左边改标题，右边的网页随即更新。 |
 | 四格分屏 | 上面放清单和笔记，下面同时编辑两版草稿。 |
@@ -39,9 +39,32 @@
 
 ### Windows 和 Linux 免费版
 
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/tour/javascript-zh-compact.webp">
+  <img src="docs/tour/javascript-zh.webp" width="960" alt="JavaScript 脚本。可使用 46 个内置脚本，也能编写自己的脚本。预览 PENDING 改成 CHECKED 的结果，确认后再应用。">
+</picture>
+
+<details>
+<summary>试一段 JavaScript 脚本，把 PENDING 改成 CHECKED</summary>
+
+免费版内置 46 个脚本，可以去掉重复行、提取网址或格式化 JSON。想调整现有脚本，选中它后点「复制为我的脚本」。
+
+新建文档，输入 `PAC-103 PENDING`。打开「脚本」，把下面的代码放进空白脚本草稿并运行。
+
+```js
+function run(ctx) {
+  const text = ctx.text.replace(/\bPENDING\b/g, "CHECKED")
+  return { mode: "transform", transform: { text } }
+}
+```
+
+在「脚本变更预览」里核对结果。`PAC-103 PENDING` 会变成 `PAC-103 CHECKED`，编号保持不变。确认后再应用到文档。
+
+</details>
+
 - **跨文件查找和替换**。先核对整个文件夹里的匹配结果，编辑器会在替换前自动备份要改的文件。
 - **编辑大文件**。单个文件最大支持 2 GiB，可以比较不同版本，也可以分成四格同时编辑。
-- **查看和修改数据**。直接编辑 CSV 和 TSV 表格，展开 JSON 目录树，或逐段查看 SQL 语句。
+- **查看和修改数据**。直接编辑 CSV 和 TSV 表格，展开 JSON 树，或逐段查看 SQL 语句。
 - **边写边预览**。把 Markdown 或 HTML 源码和预览并排显示，随时核对表格、图表和标题。
 
 <details>

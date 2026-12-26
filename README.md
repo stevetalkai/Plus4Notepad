@@ -6,7 +6,7 @@
 
 ## Downloads
 
-[**Windows x64 · Lite**](https://github.com/stevetalkai/Plus4Notepad/releases/tag/v0.1.0-windows-lite.1)　·　[**Linux amd64 · DEB preview**](https://github.com/stevetalkai/Plus4Notepad/releases/tag/v0.1.0-deb.1)　·　[**Mac App Store**](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12)　·　[China mainland store](https://apps.apple.com/cn/app/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12)
+[**Windows · Microsoft Store**](https://apps.microsoft.com/detail/9N846KDHB6X3)　·　[**Linux amd64 · DEB preview**](https://github.com/stevetalkai/Plus4Notepad/releases/tag/v0.1.0-deb.1)　·　[**Mac App Store**](https://apps.apple.com/us/app/notepad-code-markdown/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12)　·　[China mainland store](https://apps.apple.com/cn/app/id6759166160?pt=118772193&ct=gh_readme_en_direct&mt=12)
 
 ## Features
 
@@ -17,10 +17,10 @@
   </picture>
 </a>
 
-[Explore the 10 cards on the Mac website](https://notepad-plus-plus-mac.com/github/readme-en/#mac-features) to zoom in. Running a script across a folder on Mac requires Pro or an active trial.
+[Open the interactive Mac tour](https://notepad-plus-plus-mac.com/github/readme-en/#mac-features). Running a script across a folder on Mac requires Pro or an active trial.
 
 <details>
-<summary>What each card shows</summary>
+<summary>Try the 10 Mac examples</summary>
 
 | In the Mac app | Try it |
 | --- | --- |
@@ -38,6 +38,29 @@
 </details>
 
 ### Free edition for Windows and Linux
+
+<picture>
+  <source media="(max-width: 720px)" srcset="docs/tour/javascript-en-compact.webp">
+  <img src="docs/tour/javascript-en.webp" width="960" alt="JavaScript automation. Choose from 46 built-in scripts or write your own. Preview PENDING changing to CHECKED before applying it.">
+</picture>
+
+<details>
+<summary>Try a JavaScript rule that changes PENDING to CHECKED</summary>
+
+The free edition includes 46 scripts for tasks such as removing duplicate lines, extracting URLs, and formatting JSON. To adapt one, select it and choose **Copy as My Script**.
+
+Type `PAC-103 PENDING` in a new document. Open **Scripts**, paste this example into an empty script draft, and run it.
+
+```js
+function run(ctx) {
+  const text = ctx.text.replace(/\bPENDING\b/g, "CHECKED")
+  return { mode: "transform", transform: { text } }
+}
+```
+
+In **Script Change Preview**, check that `PAC-103 PENDING` becomes `PAC-103 CHECKED`. The ID stays the same. Apply the change when you are ready.
+
+</details>
 
 - **Search and replace** across a folder. Review matches before writing. The editor backs up the files it changes.
 - **Edit large files** up to 2 GiB, compare versions, and arrange documents in up to four panes.
