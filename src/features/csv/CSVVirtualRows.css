@@ -1,0 +1,56 @@
+/* Column widths must not depend on which records happen to be mounted. */
+.csv-preview-table.csv-windowed {
+  width: 100%;
+  table-layout: fixed;
+  overflow-anchor: none;
+}
+
+.csv-preview-table.csv-windowed thead th.csv-preview-corner,
+.csv-preview-table.csv-windowed tbody th.csv-preview-rownum {
+  box-sizing: border-box;
+  width: 80px;
+  min-width: 80px;
+  max-width: 80px;
+}
+
+.csv-windowed tbody tr[data-record-index] > :is(td, th) {
+  box-sizing: border-box;
+  height: var(--csv-row-height);
+  padding-top: 0;
+  padding-bottom: 0;
+  vertical-align: middle;
+}
+
+.csv-windowed .csv-window-value {
+  display: block;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 20px;
+  max-height: 20px;
+}
+
+.csv-windowed tbody tr.csv-window-space > td {
+  padding: 0;
+  border: 0;
+  line-height: 0;
+  min-width: 0;
+  max-width: none;
+  pointer-events: none;
+}
+
+.csv-windowed .csv-header-cell-label {
+  white-space: nowrap;
+}
+
+.csv-windowed tbody .csv-cell-editor textarea {
+  max-height: 24px;
+}
+
+.csv-windowed .csv-cell-editor {
+  min-width: 0;
+}
+
+.csv-windowed tbody .csv-cell-editor {
+  white-space: normal;
+}

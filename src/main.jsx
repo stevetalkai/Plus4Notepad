@@ -22,7 +22,17 @@ function StartupMessage({ failed = false }) {
 root.render(<StartupMessage />);
 async function start() {
   try {
+    if (new URLSearchParams(location.search).get('view') === 'prompter') {
+      const { Prompter } = await import('./features/prompter/Prompter.jsx');
+      root.render(<Prompter />);
+      return;
+    }
     await initializeEditorLocale();
+    if (new URLSearchParams(location.search).get('view') === 'script') {
+      const { ScriptWindowApp } = await import('./features/scriptWindow/ScriptWindowApp.jsx');
+      root.render(<ScriptWindowApp />);
+      return;
+    }
     // Extensions add pages through `views: [{ id, load }]`, opened as ?view=<id>;
     // load() resolves to a module whose default export is the page component.
     const view = contributions('views').find(item => item.id === new URLSearchParams(location.search).get('view'));

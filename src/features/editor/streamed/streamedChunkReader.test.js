@@ -129,6 +129,53 @@ test("进度回调从 0 开始、逐段递增并以总长结束", async () => {
   assert.deepEqual(progress, [[0, 10], [4, 10], [8, 10], [10, 10]]);
 });
 
+test("处理当前段前只预读下一段，取消或解码失败时释放两段", async () => {
+  for (const invalid of [false, true]) {
+    const controller = new AbortController();
+    const calls = [];
+    const released = [];
+    let resolveNext;
+    const result = readStreamedText({
+      totalBytes: 3,
+      chunkBytes: 1,
+      minTextChunkChars: 1,
+      encodingLabel: "utf-8",
+      signal: controller.signal,
+      fetchRange: async start => {
+        calls.push(start);
+        if (start === 1) await new Promise(resolve => { resolveNext = resolve; });
+        return { bytes: Uint8Array.of(invalid ? 255 : 65), release: () => released.push(start) };
+      },
+      onText() {
+        assert.deepEqual(calls, [0, 1]);
+        controller.abort();
+      },
+    });
+    await assert.rejects(result, invalid ? /invalidTextEncoding/ : { name: "AbortError" });
+    assert.deepEqual(calls, [0, 1]);
+    assert.deepEqual(released, [0]);
+    resolveNext();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(released, [0, 1]);
+  }
+});
+
+test("预读失败仍先交付当前段，并把下一段的错误报告给加载器", async () => {
+  const output = [];
+  await assert.rejects(readStreamedText({
+    totalBytes: 2,
+    chunkBytes: 1,
+    minTextChunkChars: 1,
+    encodingLabel: "utf-8",
+    fetchRange: async start => {
+      if (start) throw new Error("read failed");
+      return { bytes: Uint8Array.of(65) };
+    },
+    onText: text => output.push(text),
+  }), /read failed/);
+  assert.deepEqual(output, ["A"]);
+});
+
 test("空文件不发请求、不产出文本", async () => {
   const calls = [];
   const { pieces, progress, result } = await readAll(new Uint8Array(0), { calls });
@@ -167,4 +214,53 @@ test("文件在加载中被截短时以服务器报告的总长为准", async ()
   });
   assert.equal(pieces.join(""), "abcdef");
   assert.equal(result.bytesRead, 6);
+});
+
+test("只在 UTF-8 解码器没有未完成字符时比对，异常和取消也释放区间", async () => {
+  const run = async (ranges, label = "utf-8", abort = false) => {
+    const controller = new AbortController();
+    const output = [];
+    let matched = 0;
+    let released = 0;
+    try {
+      await readStreamedText({
+        totalBytes: ranges.reduce((size, range) => size + range.length, 0),
+        chunkBytes: 8,
+        encodingLabel: label,
+        matchUTF8: () => { matched++; return ["ok"]; },
+        fetchRange: async () => {
+          if (abort) controller.abort();
+          return { bytes: ranges.shift(), release: () => released++ };
+        },
+        signal: controller.signal,
+        onText: text => output.push(text),
+      });
+      return { output: output.join(""), matched, released };
+    } catch (error) {
+      assert.equal(released, 1);
+      throw error;
+    }
+  };
+  const ascii = Uint8Array.of(65);
+  const word = new TextEncoder().encode("中文\n");
+  assert.deepEqual(await run([word.slice(0, 2), word.slice(2), ascii]), {
+    output: "中文\nok", matched: 1, released: 3,
+  });
+  assert.deepEqual(await run([ascii, ascii], "gbk"), { output: "AA", matched: 0, released: 2 });
+  await assert.rejects(run([Uint8Array.of(255)]), /invalidTextEncoding/);
+  await assert.rejects(run([ascii], "utf-8", true), { name: "AbortError" });
+});
+
+test("同一原生响应按小段解码，跨解码边界的表情和换行不增加读取次数", async () => {
+  const limit = 60 * 1024;
+  const source = "x".repeat(limit - 1) + "😀\r\n" + "桃".repeat(60000) + "尾";
+  const bytes = new TextEncoder().encode(source);
+  const calls = [];
+  const result = await readAll(bytes, {
+    chunkBytes: 2 * 1024 * 1024, minTextChunkChars: limit, maxTextChunkChars: limit, calls,
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(result.text, source);
+  assert.ok(result.pieces.every(piece => piece.length <= limit));
+  assert.equal(result.result.characterCount, source.length);
 });

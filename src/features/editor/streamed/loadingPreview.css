@@ -1,0 +1,28 @@
+.streamed-preview-card {
+  position: absolute;
+  z-index: 16;
+  inset: auto 16px 36px auto;
+  width: min(510px, 82%);
+  max-height: 64%;
+  overflow: hidden;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--toolbar);
+  color: var(--text);
+  box-shadow: 0 10px 30px #0002;
+  pointer-events: none;
+  user-select: none;
+}
+.streamed-preview-card strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.streamed-preview-card span { float: right; font-variant-numeric: tabular-nums; }
+.streamed-preview-card progress { width: 100%; accent-color: var(--focus); }
+.streamed-preview-card pre {
+  overflow: hidden;
+  margin: 0;
+  font: 12px/1.5 monospace;
+  max-height: 25vh;
+  color: var(--muted);
+}

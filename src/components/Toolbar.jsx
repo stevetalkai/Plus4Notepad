@@ -41,7 +41,7 @@ export function Toolbar({ onAction, busy, scriptBusy = busy, active, primaryActi
           disabled={scriptBusy || !!comparison || !!scripts?.snapshot?.preview || !!scripts?.saveCopy?.open} canRunDocument={!!primaryActive}
           iconPackId={appearance.iconPackId} />;
         const label = t(`app.${key}`);
-        const disabled = (id === 'scripts' ? scriptBusy : busy) || (comparison && ['find', 'bookmarks', 'goto-symbol', 'scripts'].includes(id)) || (['bookmarks', 'goto-symbol'].includes(id) && !active)
+        const disabled = (id === 'scripts' ? scriptBusy : busy) || (comparison && ['find', 'bookmarks', 'goto-symbol', 'scripts', 'prompter'].includes(id)) || (['bookmarks', 'goto-symbol'].includes(id) && !active)
           || (id === 'scripts' && (!!scripts?.snapshot?.preview))
           || (id === 'preview' && (!previewAvailable || !!comparison))
           || (['save', 'save-as'].includes(id) && (!active || active.saving))

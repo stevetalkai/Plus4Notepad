@@ -14,5 +14,6 @@
 | --- | --- |
 | `@vscode/l10n` 0.0.18 | [该发布版本的 MIT 许可](https://github.com/microsoft/vscode-l10n/blob/fc7e3d79ddb91a2cc24a9730aad912026a43dbf2/LICENSE) |
 | `format` 0.2.2 | [该版本 README 中的版权声明](https://github.com/samsonjs/format/tree/4f898096759776b7c84fa7a25b13c923dadfe46e) · [作者的 MIT 许可证正文](https://sjs.mit-license.org/) |
+| `lz4js` 0.2.0 | [该版本声明的作者与 ISC 许可](https://github.com/Benzinga/lz4js/blob/aa6be2ff78e2179f42695cfaa454ac6fec2f15ff/package.json) · [ISC 许可正文](https://opensource.org/license/isc-license-txt) |
 | `rehype-katex` 7.0.1、`remark-math` 6.0.0 | 两个发布版本使用相同的 MIT 许可证。[rehype-katex](https://github.com/remarkjs/remark-math/blob/88a9497e1ede93b958237c85edbf5651faeca7af/license) · [remark-math](https://github.com/remarkjs/remark-math/blob/d5d0660b150810a535bbb07eac6cc96a4510aa24/license) |
 | `fastdom` 1.0.12、`strictdom` 1.0.1 | 对应 npm 归档中 `README.md` 的完整 MIT 许可证。[fastdom](https://www.npmjs.com/package/fastdom/v/1.0.12) · [strictdom](https://www.npmjs.com/package/strictdom/v/1.0.1) |

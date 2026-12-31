@@ -13,6 +13,7 @@ mod markdown_preview;
 mod memory;
 mod menu;
 mod migration;
+mod prompter;
 pub mod scripts;
 mod webview_recovery;
 mod window_state;
@@ -92,6 +93,7 @@ pub fn run(
         ))
         .plugin(tauri_plugin_dialog::init())
         .manage(clipboard::NativeClipboard::default())
+        .manage(prompter::PrompterState::default())
         .manage(scripts::ScriptExecutions::default())
         .manage(scripts::window::ScriptWindowState::default())
         .manage(menu::NativeMenuState::default())
@@ -144,6 +146,9 @@ pub fn run(
                     }
                 }
             }
+            if window.label() == "prompter" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<prompter::PrompterState>().closed();
+            }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Some(state) = window.try_state::<markdown_preview::MarkdownPreviewState>() {
                     state.shutdown();
@@ -159,6 +164,9 @@ pub fn run(
                 }
                 if let Some(state) = window.try_state::<scripts::window::ScriptWindowState>() {
                     state.shutdown();
+                }
+                if let Some(panel) = window.app_handle().get_webview_window("prompter") {
+                    let _ = panel.destroy();
                 }
                 if let Some(script) = window.app_handle().get_webview_window("script") {
                     let _ = script.destroy();
@@ -312,6 +320,9 @@ pub fn run(
             scripts::packages::export_script_package,
             scripts::sharing::list_script_share_targets,
             scripts::sharing::share_script_package,
+            prompter::open_prompter,
+            prompter::take_prompter_text,
+            prompter::configure_prompter_keys,
             scripts::window::open_script_window,
             scripts::window::close_script_window,
             scripts::window::read_script_window_state,
@@ -371,6 +382,7 @@ pub fn run(
             clipboard::commands::write_clipboard_text,
             files::commands::open_documents,
             memory::physical_memory_bytes,
+            memory::set_welcome_idle,
             files::stream::read_document_range,
             files::drafts::begin_draft,
             files::drafts::append_draft,

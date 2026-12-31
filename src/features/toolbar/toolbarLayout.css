@@ -1,3 +1,10 @@
+.main-area > .toolbar {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: max-content;
+  align-content: flex-start;
+  row-gap: 4px;
+}
 .toolbar > * { flex-shrink: 0; }
 .toolbar[data-density="compact"] button[data-command]:not([data-command="open"], [data-command="save"], [data-command="new"], [data-command="find"]) > span:not(.pack-icon),
 .toolbar[data-density="icons"] button[data-command] > span:not(.pack-icon) { display: none; }

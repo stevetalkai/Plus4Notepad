@@ -23,6 +23,7 @@ export const desktop = {
   finishDraft: request => native('finish_draft', request),
   readDraftRange: request => native('read_draft_range', request),
   physicalMemoryBytes: () => native('physical_memory_bytes'),
+  setWelcomeIdle: idle => native('set_welcome_idle', { idle }),
   readDocumentRange: request => native('read_document_range', request),
   beginStreamSave: request => native('begin_stream_save', { request }),
   appendStreamSave: request => native('append_stream_save', request),

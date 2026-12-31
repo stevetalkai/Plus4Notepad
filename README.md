@@ -63,9 +63,12 @@ In **Script Change Preview**, check that `PAC-103 PENDING` becomes `PAC-103 CHEC
 </details>
 
 - **Search and replace** across a folder. Review matches before writing. The editor backs up the files it changes.
-- **Edit large files** up to 2 GiB, compare versions, and arrange documents in up to four panes.
-- **Work with data** in CSV and TSV tables, browse a JSON tree, or inspect SQL statements.
-- **Preview Markdown and HTML** beside the source. Check tables, diagrams, and headings as you type.
+- **Compare files side by side.** Check a draft against a saved version or the clipboard. Choose **Grid (2 × 2)** to edit four documents in one window.
+- **Search and edit large files.** Find a line in a log or text file up to 2 GiB and save an edited copy.
+- **Edit CSV and TSV files.** Double-click to edit cells for free up to 32 MiB. Larger files require Pro for direct cell editing. Browsing tables, editing source text, and making basic charts stay free.
+- **Chart your data.** Select **Chart** to compare order counts, total sales, or average order value by city. Sort, label, or expand a bar, line, or pie chart.
+- **Preview Markdown and HTML** beside the source. Check headings, tables, and diagrams as you type.
+- **Read from a floating teleprompter.** Start at the cursor, use a selection, or read the whole document. Set a countdown and adjust the scrolling speed.
 
 <details>
 <summary>Ubuntu screenshot, file limits, and more free features</summary>
@@ -76,16 +79,18 @@ Expand `settings` in the JSON tree to check the retry count and timeout beside t
 
 The DEB preview was tested on Ubuntu 24.04 LTS and Debian 13. On Windows, right-click a folder in File Explorer to open a workspace. On Linux, select the editor in the folder’s **Open With** menu.
 
-- **Large files.** The editor reads logs in chunks starting at 16 MiB and other text files in chunks above 32 MiB. Search, editing, Save As, and split views stay available. Some previews are limited.
-- **Tabs and history.** Open up to 100 tabs. Pin files, reopen drafts, or compare a tab with the clipboard, an earlier version, or a file on disk. The editor keeps a history copy before saving a regular file. A sudden shutdown can lose the most recent edits.
+- **Large files.** Chunked reading starts at 16 MiB for `.log` files and above 32 MiB for other text files. You can still search, edit, save a copy, and split the view. Some previews are limited.
+- **Tabs and recovery.** Open up to 100 tabs and pin files. The editor keeps a history copy before saving a regular file and saves drafts on normal exit. You may lose recent edits after a crash.
 - **Encodings.** Choose UTF-8, UTF-16, GBK, GB18030, Big5, Shift-JIS, or another supported encoding. You can change line endings and review external changes before saving.
-- **Workspaces.** Jump to a file, bookmark a line, search a subfolder, or check the history of folder replacements. Log highlighting distinguishes `ERROR`, `WARN`, and `INFO`.
+- **Workspaces.** Use the on-demand file tree and Quick Open to find files, bookmark a line, search a subfolder, or check the history of folder replacements. Log highlighting distinguishes `ERROR`, `WARN`, and `INFO`.
 - **Scripts.** Use the built-in text tools or write JavaScript. Scripts run in a separate process without file or network access. Confirm the result before applying it to your document.
-- **Documents.** Format and search JSON, JSONC, and JSON5. Check YAML syntax and validate XML. Edit Markdown tables and links, insert images, render Mermaid diagrams, or browse an HTML document’s structure.
-- **Code.** Makefile and CMake editing includes highlighting, folding, indentation, and symbol navigation.
+- **Structured data.** Browse a JSON tree, format and search JSON, JSONC, and JSON5, check YAML syntax, validate XML, or inspect SQL statements.
+- **Markdown and HTML.** Jump from the table of contents to a heading, edit tables and links, insert images, or render Mermaid diagrams. Use the structure panel to navigate HTML.
+- **Teleprompter.** Choose lyrics, speech, or continuous scrolling. On Windows, optional global playback shortcuts work only while the teleprompter is open.
+- **Code.** Makefile and CMake editing includes highlighting, folding, indentation, and symbol navigation. Context menus also provide four groups of text transformations.
 - **Export.** Print or export to HTML, PDF, or a long image. The free edition adds a watermark to PDFs and long images.
 - **Optional AI tools.** Translation, summaries, writing suggestions, and code explanations send the selection or current document to the provider you configure. Its pricing applies.
-- **Interface.** Choose from 11 languages, light and dark themes, focus mode, snippets, a command palette, and a customizable toolbar.
+- **Interface.** Choose from 11 languages, light and dark themes, and a compact or custom toolbar. Use focus mode, snippets, and the command palette.
 
 </details>
 

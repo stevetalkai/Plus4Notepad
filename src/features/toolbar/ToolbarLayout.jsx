@@ -8,11 +8,14 @@ export function ToolbarLayout({ label, children }) {
   useLayoutEffect(() => {
     const toolbar = root.current, view = toolbar.ownerDocument.defaultView;
     let frame = null;
+    const measure = () => {
+      const available = toolbar.clientWidth;
+      const density = available < 640 ? 'icons' : available < 1300 ? 'compact' : 'regular';
+      if (toolbar.dataset.density !== density) toolbar.dataset.density = density;
+    };
     const position = () => {
       frame = null;
       const width = toolbar.ownerDocument.documentElement.clientWidth;
-      const available = toolbar.clientWidth;
-      toolbar.dataset.density = available < 640 ? 'icons' : available < 1300 ? 'compact' : 'regular';
       for (const popup of toolbar.querySelectorAll('.app-popover[open] > .popover-content, .compact-toolbar-tip')) {
         // A button can wrap to either edge. Keep its menu in the window while
         // retaining that menu's normal alignment and vertical position.
@@ -24,11 +27,14 @@ export function ToolbarLayout({ label, children }) {
       }
     };
     const request = () => { if (frame === null) frame = view.requestAnimationFrame(position); };
-    const resize = new view.ResizeObserver(request);
+    // Set the density before paint. Popup placement runs after the new
+    // rows settle, and must not reserve a fixed height above the tab strip.
+    const resize = new view.ResizeObserver(() => { measure(); request(); });
     resize.observe(toolbar);
     const changes = new view.MutationObserver(request);
     changes.observe(toolbar, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     view.addEventListener('resize', request);
+    measure();
     position();
     return () => {
       resize.disconnect(); changes.disconnect(); view.removeEventListener('resize', request);

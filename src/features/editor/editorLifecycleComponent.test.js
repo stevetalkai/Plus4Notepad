@@ -21,6 +21,7 @@ async function editorHarness() {
     './editorClipboard.js': { installEditorClipboard: () => noop },
     './editorSelectionMenu.js': { installEditorSelectionMenu: () => noop },
     '../search/editorSearchMenu.js': { installEditorSearchMenu: () => noop },
+    '../prompter/editorMenu.js': { installPrompterMenu: () => noop },
     '../scripts/editorScriptMenu.js': { installEditorScriptMenu: () => noop },
     '../textActions/editorTextTransformMenu.js': { installEditorTextTransformMenu: () => () => {} },
     '../ai/editorAIMenu.js': { installEditorAIMenu: () => noop },

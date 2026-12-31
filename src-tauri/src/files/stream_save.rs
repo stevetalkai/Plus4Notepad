@@ -262,11 +262,13 @@ fn commit_pending(files: &FileSessions, mut pending: Pending) -> Result<Document
     }
     // No-clobber handles a newly occupied destination even after the last version check.
     let file = if pending.expected.is_none() {
-        pending.temporary.persist_noclobber(&pending.destination)
+        pending
+            .temporary
+            .persist_noclobber(&pending.destination)
+            .map_err(|e| FileError::from(e.error))?
     } else {
-        pending.temporary.persist(&pending.destination)
-    }
-    .map_err(|e| FileError::from(e.error))?;
+        replace_stream(pending.temporary, &pending.destination)?
+    };
     if saved.stream.is_some() {
         // Renaming the temporary file changes its metadata on Unix.
         let source = stream::Source::new(file)?;
@@ -276,6 +278,28 @@ fn commit_pending(files: &FileSessions, mut pending: Pending) -> Result<Document
     let document = DocumentFile::from_record(pending.id.clone(), &saved, String::new());
     records.insert(pending.id, saved);
     Ok(document)
+}
+
+fn replace_stream(
+    temporary: tempfile::NamedTempFile,
+    destination: &std::path::Path,
+) -> Result<fs::File, FileError> {
+    #[cfg(windows)]
+    {
+        // The current stream still holds the original file open. tempfile's
+        // MoveFileExW rejects that case. std supports replacing a shared target
+        // without closing old readers or deleting the destination first.
+        // keep clears FILE_ATTRIBUTE_TEMPORARY. Retain cleanup on rename failure.
+        let (file, path) = temporary.keep().map_err(|e| FileError::from(e.error))?;
+        let mut path = tempfile::TempPath::try_from_path(path)?;
+        fs::rename(&path, destination)?;
+        path.disable_cleanup(true);
+        Ok(file)
+    }
+    #[cfg(not(windows))]
+    temporary
+        .persist(destination)
+        .map_err(|e| FileError::from(e.error))
 }
 
 #[cfg(test)]
@@ -346,6 +370,57 @@ mod tests {
             assert_eq!(fs::read(path).unwrap(), b"original");
         }
         assert!(files.0.lock().unwrap().is_empty());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn exclusive_lock_keeps_original_and_cleans_up_failed_stream_write() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("locked.csv");
+        fs::write(&path, b"original").unwrap();
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        let mut temp = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        let temp_path = temp.path().to_owned();
+        temp.write_all(b"edited").unwrap();
+        assert!(replace_stream(temp, &path).is_err());
+        assert!(!temp_path.exists());
+        drop(lock);
+        assert_eq!(fs::read(path).unwrap(), b"original");
+    }
+
+    #[test]
+    fn overwrite_open_stream_twice_preserves_old_reader_and_new_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("open.log");
+        let files = FileSessions::default();
+        let original = fs::File::create(&path).unwrap();
+        original.set_len(16 * 1024 * 1024).unwrap();
+        drop(original);
+        let (record, _) =
+            stream::from_file(path.clone(), fs::File::open(&path).unwrap(), Some("utf-8")).unwrap();
+        let reader = record.stream.clone().unwrap();
+        files.0.lock().unwrap().insert("id".into(), record);
+        for prefix in [b"first", b"again"] {
+            let version = storage::current_version(&path).unwrap();
+            let mut write = pending(dir.path(), path.clone(), version.clone(), "id", prefix);
+            write.previous = version;
+            write.original_path = Some(path.clone());
+            write.size = reader.bytes;
+            write.temporary.as_file().set_len(write.size).unwrap();
+            let document = commit_pending(&files, write).unwrap();
+            assert_eq!(
+                storage::current_version(&path).unwrap(),
+                Some(document.version)
+            );
+            let current = files.0.lock().unwrap()["id"].stream.clone().unwrap();
+            assert_eq!(current.range(0, 5).unwrap(), prefix);
+            #[cfg(windows)]
+            assert_eq!(reader.range(0, 5).unwrap(), [0; 5]);
+        }
     }
     #[test]
     fn saved_stream_reads_the_committed_file_with_its_final_version() {

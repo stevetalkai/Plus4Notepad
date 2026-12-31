@@ -7,6 +7,7 @@ const supplementalLicenses = {
   '@vscode/l10n@0.0.18': 'vscode-l10n.txt',
   'fastdom@1.0.12': 'fastdom.txt',
   'format@0.2.2': 'format.txt',
+  'lz4js@0.2.0': 'lz4js.txt',
   'rehype-katex@7.0.1': 'remark-math.txt',
   'remark-math@6.0.0': 'remark-math.txt',
   'strictdom@1.0.1': 'strictdom.txt',

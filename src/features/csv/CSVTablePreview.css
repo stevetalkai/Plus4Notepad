@@ -452,3 +452,18 @@
   --csv-info-border: #1e40af;
   --csv-info-fg: #93c5fd;
 }
+
+.csv-header-chart {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--csv-muted);
+  cursor: pointer;
+}
+.csv-header-chart:hover, .csv-header-chart:focus-visible {
+  background: var(--csv-selected);
+  color: var(--csv-accent);
+}

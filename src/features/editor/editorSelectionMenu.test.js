@@ -142,6 +142,7 @@ async function selectionComponentHarness() {
     './editorClipboard.js': { installEditorClipboard: () => noop },
     './editorSelectionMenu.js': { installEditorSelectionMenu },
     '../search/editorSearchMenu.js': { installEditorSearchMenu: () => noop },
+    '../prompter/editorMenu.js': { installPrompterMenu: () => noop },
     '../scripts/editorScriptMenu.js': { installEditorScriptMenu: () => noop },
     '../textActions/editorTextTransformMenu.js': { installEditorTextTransformMenu: () => () => {} },
     '../ai/editorAIMenu.js': { installEditorAIMenu: () => noop },

@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { distributionLicenses } from './scripts/distribution-licenses.mjs';
+import { monacoBlockLengthPlugin } from './vite.monacoBlockLength.js';
 
 export default defineConfig({
-  plugins: [react(), distributionLicenses()],
+  plugins: [react(), monacoBlockLengthPlugin(), distributionLicenses()],
   clearScreen: false,
   // YAML initializes its schema request bridge before loading its service.
   worker: { format: 'es' },

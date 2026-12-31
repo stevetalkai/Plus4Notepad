@@ -54,7 +54,8 @@ async function installDiskPreview(session, preview) {
   let replacement;
   try {
     const prepared = await prepareFile(session, { ...preview.document, ticket: preview.ticket });
-    requireUnchanged(session, preview);
+    try { requireUnchanged(session, preview); }
+    catch (error) { prepared.factory?.blockStore?.dispose(); throw error; }
     if (prepared.factory || preview.entry.metadata.streamed) {
       // Monaco setValue(factory) materializes the entire text for its change event.
       // Build the new model separately and keep the old one until the native version is accepted.

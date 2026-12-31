@@ -1,9 +1,15 @@
+import { loadingPreview } from '../editor/streamed/loadingPreview.js';
 import { detectLineEnding } from './lineEndings.js';
 
 export async function prepareFile(session, file) {
   if (file.streamBytes == null && !file.draft) return file;
   const { loadBuffer } = await import('../editor/streamed/loadBuffer.js');
-  return loadBuffer(file, session.platform);
+  const preview = file.draft ? null : loadingPreview(session).begin(file.name);
+  try {
+    return await loadBuffer(file, session.platform, preview);
+  } finally {
+    preview?.finish();
+  }
 }
 
 // Prepare a complete model before publishing it or releasing an existing tab.

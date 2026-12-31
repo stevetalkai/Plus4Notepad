@@ -235,6 +235,11 @@ export function useAppActions({ session, activeId, dialog, show, decideClose, ap
       const { documentId, editor } = target;
       if (await exportActions?.handle(id, documentId)) return;
       if (await handleDocumentLocationAction({ id, documentId, session, notify })) return;
+      if (['prompter', 'prompter-cursor', 'prompter-selection', 'prompter-unlock'].includes(id)) {
+        const { showPrompter } = await import('../prompter/host.js');
+        if (id === 'prompter-unlock' || !comparison.comparison) await showPrompter(id, editor, notify);
+        return;
+      }
       if (id === 'scripts') { annotations.close(); focus.select('normal'); scripts.actions.openPanel(); return; }
       if (/^script-slot-[1-9]$/.test(id)) {
         if (!comparison.comparison && isEditorTargetValid(session, target)) await scripts.actions.runShortcut(Number(id.at(-1)));

@@ -3,8 +3,9 @@ import { t } from '../../i18n/zh-Hans.js';
 import { contributions } from '../../extensions.js';
 import { CSVTablePreview } from './CSVTablePreview.jsx';
 import { createCSVCellEdits } from './cellEdits.js';
-import { parseCSVText, buildCSVTableView } from './parser.js';
-import { createCSVPreviewScheduler, extractCSVModelSnapshot } from './previewData.js';
+import { buildCSVTableView } from './parser.js';
+import { createCSVPreviewScheduler } from './previewData.js';
+import { createCSVPreviewLoader } from './previewLoader.js';
 
 const preferences = new WeakMap();
 
@@ -14,16 +15,17 @@ export function CSVPreview({ entry, editorRef, locale, busy, notify }) {
   const [selectedLine, setSelectedLine] = useState(null);
   const [options, setOptions] = useState(() => preferences.get(entry) ?? { delimiterMode: 'auto', hasHeaderRow: true });
   const latest = useRef(null);
-  const scheduler = useMemo(() => createCSVPreviewScheduler({ onRun() {
-    const snapshot = extractCSVModelSnapshot(model);
-    if (!snapshot) return;
-    const parsed = parseCSVText(snapshot.text, { ...snapshot, ...options, fileName: metadata.name });
-    latest.current = { parsed, model, version: model.getVersionId(), documentKey: metadata.id, ...options };
-    setSource(latest.current);
-  } }), [model, metadata.id, metadata.name, options]);
+  const loader = useMemo(() => createCSVPreviewLoader(next => {
+    latest.current = next;
+    setSource(next);
+  }), []);
+  const refresh = useMemo(() => cell => loader.load(model, metadata.id, metadata.name, options, cell),
+    [loader, model, metadata.id, metadata.name, options]);
+  const scheduler = useMemo(() => createCSVPreviewScheduler({ onRun: () => refresh() }), [refresh]);
+  const largeEdits = contributions("csvRangeEditing")[0];
   const cellEdits = useMemo(() => createCSVCellEdits({
-    currentPreview: () => latest.current, currentEditor: () => editorRef.current, refresh: scheduler.runNow,
-  }), [editorRef, scheduler]);
+    largeEdits, currentPreview: () => latest.current, currentEditor: () => editorRef.current, refresh,
+  }), [editorRef, refresh, largeEdits]);
   useLayoutEffect(() => {
     scheduler.setEnabled(true);
     scheduler.runNow();
@@ -33,8 +35,9 @@ export function CSVPreview({ entry, editorRef, locale, busy, notify }) {
       delete entry.finishEditing;
       listener.dispose();
       scheduler.dispose();
+      loader.clear();
     };
-  }, [entry, scheduler, model, cellEdits]);
+  }, [entry, scheduler, model, cellEdits, loader]);
   const view = useMemo(() => source && buildCSVTableView(source.parsed, options), [source, options]);
   const languages = useMemo(() => [locale], [locale]);
   if (!source || !view || model !== source.model) return null;
@@ -60,9 +63,11 @@ export function CSVPreview({ entry, editorRef, locale, busy, notify }) {
     editor.focus();
   }
 
+  const hint = t('app.csv_table.edit_cell');
+  const editHint = source.parsed.streamed ? largeEdits?.label(hint) : hint;
   const preview = {
     ...options, view, editSource: source, cellEdits, status: 'ready', selectedLine,
-    tableLabels: { hint: t('app.csv_table.edit_cell'), conflict: t('app.csv_table.edit_unconfirmed') },
+    tableLabels: { hint: editHint, conflict: t('app.csv_table.edit_unconfirmed') },
     setDelimiterMode: delimiterMode => configure({ delimiterMode }),
     setHasHeaderRow: hasHeaderRow => configure({ hasHeaderRow }),
     revealIssue, selectRow: revealIssue,

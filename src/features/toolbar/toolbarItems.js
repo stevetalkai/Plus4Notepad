@@ -14,6 +14,7 @@ export const TOOLBAR_GROUPS = [
     { id: 'goto-symbol', key: 'symbols', iconKey: 'symbols' },
     { id: 'minimap', key: 'minimap', iconKey: 'minimap' },
     { id: 'column-selection', key: 'column_selection', iconKey: 'column-select' },
+    { id: 'prompter', key: 'prompter_short', iconKey: 'prompter', color: 'edit' },
     { id: 'snippets', key: 'snippets', iconKey: 'snippets' },
     { id: 'preview', key: 'preview', iconKey: 'md-preview' },
     { id: 'history', key: 'file_history', iconKey: 'history' },

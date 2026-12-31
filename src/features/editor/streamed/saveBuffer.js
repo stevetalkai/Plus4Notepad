@@ -1,3 +1,4 @@
+import { withSnapshot } from './blockRegistry.js';
 import { readSnapshotChunks } from './streamedSaveChunks.js';
 
 export function* snapshotText(snapshot, ending) {
@@ -15,18 +16,19 @@ export function* snapshotText(snapshot, ending) {
 export async function saveBuffer(platform, request, entry) {
   const copyOriginal = entry.metadata.streamBytes != null && !entry.metadata.dirty && request.encoding === entry.metadata.encoding;
   if (!entry.metadata.dirty && request.encoding === entry.metadata.encoding && entry.metadata.path && !request.saveAs) return { ...entry.metadata };
-  const snapshot = copyOriginal ? null : entry.buffer.createSnapshot(false);
   const ending = entry.metadata.eol;
-  const token = await platform.beginStreamSave({ ...request, copyOriginal });
-  if (!token) return null;
-  let chunks = 0;
-  try {
-    if (snapshot) for (const text of snapshotText(snapshot, ending)) {
-      await platform.appendStreamSave({ token, index: chunks++, text });
+  return withSnapshot(copyOriginal ? null : entry.buffer, async snapshot => {
+    const token = await platform.beginStreamSave({ ...request, copyOriginal });
+    if (!token) return null;
+    let chunks = 0;
+    try {
+      if (snapshot) for (const text of snapshotText(snapshot, ending)) {
+        await platform.appendStreamSave({ token, index: chunks++, text });
+      }
+      return await platform.finishStreamSave({ token, chunks, commit: true });
+    } catch (error) {
+      await platform.finishStreamSave({ token, chunks, commit: false }).catch(() => {});
+      throw error;
     }
-    return await platform.finishStreamSave({ token, chunks, commit: true });
-  } catch (error) {
-    await platform.finishStreamSave({ token, chunks, commit: false }).catch(() => {});
-    throw error;
-  }
+  });
 }

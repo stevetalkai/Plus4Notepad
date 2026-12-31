@@ -1,3 +1,5 @@
+import { matches as matchesPrompter, preferences as prompterKeys } from '../prompter/keys.js';
+import { LoadingPreview } from '../editor/streamed/LoadingPreview.jsx';
 import { EditorThemeProvider } from '../themes/EditorThemeContext.jsx';
 import { productName } from '../../branding.js';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,6 +60,7 @@ import { StatusBar } from '../../components/StatusBar.jsx';
 import { Welcome } from '../../components/Welcome.jsx';
 import { Dialog } from '../../components/Dialog.jsx';
 import { desktop, desktopAvailable } from '../../platform/desktop.js';
+import { watchWelcomeMemory } from '../../platform/welcomeMemory.js';
 import { useDesktopEvents } from '../../platform/useDesktopEvents.js';
 import { t } from '../../i18n/zh-Hans.js';
 import { useLocale } from '../../i18n/useLocale.js';
@@ -91,7 +94,7 @@ import { useBatchHistory } from '../batchHistory/useBatchHistory.js';
 import { BatchHistoryDetails } from '../batchHistory/BatchHistoryDetails.jsx';
 import { useScripts } from '../scripts/useScripts.js';
 import { prepareScriptWorkspaceRun, prepareScriptWorkspaceReport, updateScriptWorkspaceRuntime } from '../scripts/scriptWorkspacePreparation.js';
-import { ScriptPanel } from '../scripts/ScriptPanel.jsx';
+import { LazyScriptPanel } from '../scripts/LazyScriptPanel.jsx';
 import { ScriptReportPanel } from '../scripts/ScriptReportPanel.jsx';
 import { ScriptDiffPreview } from '../scripts/ScriptDiffPreview.jsx';
 import { ScriptStatusNotice } from '../scripts/ScriptStatusNotice.jsx';
@@ -234,6 +237,15 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
     appearance, update, toggle, split, comparison, workspaceComparison, workspaceFiles, shortcut, focus, annotations, search, folderSearch, folderReplace, batchHistory, scripts, jsonPreview, extensions, markdownEditing, markdownInspection, markdownImages, exportActions, ai, macImport: macImport.controller, notify: notifications.store.notify, workspace: workspace.store,
     getExternalBusy: () => !!externalHolder.current?.getSnapshot().busy });
   windowActions.current = action;
+  useEffect(() => {
+    const open = event => {
+      if (!event.ctrlKey || event.repeat || event.defaultPrevented || !matchesPrompter(event, prompterKeys().keys[0])) return;
+      event.preventDefault();
+      void windowActions.current('prompter');
+    };
+    window.addEventListener('keydown', open);
+    return () => window.removeEventListener('keydown', open);
+  }, []);
   folderNavigation.current = cancelPendingNavigation;
   const extensionModalOpen = extensionModal(extensions);
   const extensionStatus = extensionNotice(extensions);
@@ -349,6 +361,13 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
   useEffect(() => {
     extensionRuntime.current.parts.forEach(part => part.setTemporarilyHidden?.(extensionsHidden));
   }, [extensionsHidden]);
+  const idleWelcome = active?.welcome && documents.length === 1 && singleGroup
+    && !extensionsHidden && !editorPaused && !scripts.panel.open;
+  useEffect(() => {
+    if (!idleWelcome || !desktopAvailable || !navigator.platform.startsWith('Win')) return;
+    return watchWelcomeMemory(window, idle => desktop.setWelcomeIdle(idle).catch(() => {}));
+  }, [idleWelcome]);
+
   const colors = minimalColors(focus.preferences);
   const editorAppearance = useMemo(() => ({ ...appearance,
     ...(focus.mode === 'minimal' ? { fontSize: focus.preferences.fontSize } : {}) }),
@@ -378,6 +397,7 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
     {appearance.sidebar && <WorkspaceSidebar width={appearance.sidebarWidth} onWidthChange={(sidebarWidth) => update({ sidebarWidth })}
       workspace={workspace} folderSearch={folderSearch} folderReplace={folderReplace} extensionSections={extensions.map(part => part.sidebar).filter(Boolean)} batchHistory={batchHistory} comparisonBaseline={workspaceComparison.baseline} activePath={active?.path} busy={busy || modalBlocked} onAction={action} />}
     <main className="main-area">
+      <LoadingPreview session={session} />
       <Toolbar onAction={action} busy={busy || modalBlocked} scriptBusy={scriptBusy} active={focused} primaryActive={active} documents={documents}
         comparison={comparison.comparison} comparisonMode={comparison.mode} appearance={appearance} updateAppearance={update} recent={recent} recentWarning={recentWarning} focusMode={focus.mode}
         snippets={snippets} snippetTarget={target} scripts={scripts} previewAvailable={singleGroup && jsonPreview.available} editorLayout={split.layout}
@@ -472,7 +492,7 @@ export function DocumentWorkspace({ session, documents, activeId, active, recent
     <FolderSearchResultsPanel state={folderSearch} actions={folderSearch.store} />
     <FolderReplacePreview state={folderReplace} actions={folderReplace.store} />
     <BatchHistoryDetails state={batchHistory} actions={batchHistory.store} appearance={appearance} />
-    {!scriptWindow.ownsPanel && <ScriptPanel state={scripts.panel} actions={scriptPanelActions} appearance={appearance} clipboardPlatform={session.platform} />}
+    {!scriptWindow.ownsPanel && <LazyScriptPanel state={scripts.panel} actions={scriptPanelActions} appearance={appearance} clipboardPlatform={session.platform} />}
     {!scriptWindow.ownsPanel && <ScriptPackageImportDialog state={scripts.packages} actions={scripts.actions} />}
     <ScriptPinnedRunDialog state={scripts.pinnedRun} actions={scripts.actions} />
     {!scriptWindow.ownsPanel && <ScriptDemoDialog state={scripts.demo.snapshot} actions={scripts.demo.actions} clipboardPlatform={session.platform} />}

@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "prompter",
+  "description": "提词器仅接收主窗口主动发送的文稿，控制自己的位置、鼠标穿透和关闭。",
+  "windows": ["prompter"],
+  "permissions": [
+    "allow-take-prompter-text",
+    "allow-configure-prompter-keys",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "core:window:allow-close",
+    "core:window:allow-set-ignore-cursor-events",
+    "core:window:allow-current-monitor",
+    "core:window:allow-outer-size",
+    "core:window:allow-set-position"
+  ]
+}

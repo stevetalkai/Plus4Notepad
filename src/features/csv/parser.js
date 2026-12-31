@@ -1,3 +1,6 @@
+import { scanCSVRecords } from "./recordScanner.js";
+export { scanCSVRecords } from "./recordScanner.js";
+
 export const CSVDelimiterMode = Object.freeze({
   auto: "auto",
   comma: ",",
@@ -13,7 +16,6 @@ export const CSV_PREVIEW_MAX_CHARS = 512 * 1024;
 
 const CSV_DETECT_SAMPLE_CHARS = 64 * 1024;
 const CSV_DETECT_MAX_RECORDS = 25;
-const CSV_MAX_STORED_ISSUES = 20;
 
 export function normalizeCSVDelimiterMode(mode) {
   if (mode === "," || mode === ";" || mode === "\t") {
@@ -213,7 +215,7 @@ export function buildCSVTableView(parsed, options = {}) {
   const shownColumns = Math.min(parsed.maxColumns, parsed.columnLimit || CSV_PREVIEW_MAX_COLUMNS);
   const totalColumns = parsed.maxColumns;
 
-  if (parsed.records.length === 0 || shownColumns === 0) {
+  if ((parsed.totalRecords ?? parsed.records.length) === 0 || shownColumns === 0) {
     return {
       isEmpty: true,
       hasHeaderRow,
@@ -244,7 +246,7 @@ export function buildCSVTableView(parsed, options = {}) {
   let exceededRowLimitInBuffer = false;
 
   if (hasHeaderRow) {
-    const headerRecord = parsed.records[0];
+    const headerRecord = parsed.recordAt ? parsed.recordAt(0) : parsed.records[0];
     headers = Array.from({ length: shownColumns }, (_, index) => {
       const cellText = index < headerRecord.cells.length ? String(headerRecord.cells[index]) : "";
       return {
@@ -252,7 +254,7 @@ export function buildCSVTableView(parsed, options = {}) {
         text: cellText,
         isGenerated: false,
         isEmpty: cellText.length === 0,
-        editable: headerRecord.editable,
+        editable: !parsed.readOnly && headerRecord.editable,
         sourceLine: headerRecord.startLine,
       };
     });
@@ -271,17 +273,23 @@ export function buildCSVTableView(parsed, options = {}) {
     sourceDataRecords = parsed.records.slice(0, maxDataRows);
   }
 
-  const rows = sourceDataRecords.map((record, rowIndex) => ({
+  // An external edit can invalidate the model while a new index is pending.
+  // Never apply a cached offset to a different version of the document.
+  const makeRow = (record, rowIndex) => record && ({
     rowNumber: rowIndex + 1,
     recordIndex: rowIndex + (hasHeaderRow ? 1 : 0),
-    editable: record.editable,
+    editable: !parsed.readOnly && record.editable,
     sourceLine: record.startLine,
     endLine: record.endLine,
     startOffset: record.startOffset,
     cells: Array.from({ length: shownColumns }, (_, colIndex) => (
       colIndex < record.cells.length ? String(record.cells[colIndex]) : ""
     )),
-  }));
+  });
+  const rows = sourceDataRecords.map(makeRow);
+  const rowAt = parsed.recordAt
+    ? index => makeRow(parsed.recordAt(index + Number(hasHeaderRow)), index)
+    : index => rows[index];
 
   const totalRows = parsed.totalRecords === null
     ? null
@@ -298,7 +306,8 @@ export function buildCSVTableView(parsed, options = {}) {
     delimiterMode: parsed.delimiterMode,
     headers,
     rows,
-    shownRows: rows.length,
+    rowAt,
+    shownRows: parsed.recordAt ? totalRows : rows.length,
     totalRows,
     shownColumns,
     totalColumns,
@@ -313,341 +322,6 @@ export function buildCSVTableView(parsed, options = {}) {
     issues: parsed.issues,
     totalIssues: parsed.totalIssues,
   };
-}
-
-function scanCSVRecords(text, {
-  delimiter,
-  maxStoredRecords,
-  maxColumns,
-  sourceTruncated,
-  countRemainingRecords,
-  trackCellEnds = false,
-}) {
-  const length = text.length;
-  if (length === 0) {
-    return {
-      records: [],
-      totalRecords: 0,
-      maxColumns: 0,
-      truncatedByRows: false,
-      issues: [],
-      totalIssues: 0,
-    };
-  }
-
-  const records = [];
-  const issues = [];
-  let totalIssues = 0;
-  let maxDetectedColumns = 0;
-
-  let index = 0;
-  let line = 1;
-  let column = 1;
-
-  if (text.charCodeAt(0) === 0xFEFF) {
-    index = 1;
-    column = 2;
-    if (length === 1) {
-      return {
-        records: [],
-        totalRecords: 0,
-        maxColumns: 0,
-        truncatedByRows: false,
-        issues: [],
-        totalIssues: 0,
-      };
-    }
-  }
-
-  let cells = [];
-  let cellEnds = [];
-  let recordColumnCount = 0;
-  let field = "";
-  let atFieldStart = true;
-  let hasPendingField = false;
-  let inQuotes = false;
-  let afterClosingQuote = false;
-  let quoteOpen = null;
-  let recordStartLine = line;
-  let recordStartOffset = index;
-  let recordIssueStartCount = 0;
-
-  const recordIssue = (code, issueLine, issueColumn, offset) => {
-    totalIssues += 1;
-    if (issues.length < CSV_MAX_STORED_ISSUES) {
-      issues.push({
-        code,
-        line: issueLine,
-        column: issueColumn,
-        offset,
-        length: 1,
-      });
-    }
-  };
-
-  const pushCell = (endOffset) => {
-    recordColumnCount += 1;
-    if (cells.length < maxColumns) {
-      cells.push(field);
-      if (trackCellEnds) cellEnds.push(endOffset);
-    }
-    if (recordColumnCount > maxDetectedColumns) {
-      maxDetectedColumns = recordColumnCount;
-    }
-  };
-
-  const finishRecord = (endOffset, complete = true) => {
-    pushCell(endOffset);
-    records.push({
-      cells,
-      cellEnds,
-      editable: complete && totalIssues === recordIssueStartCount,
-      columnCount: recordColumnCount,
-      startLine: recordStartLine,
-      endLine: line,
-      startOffset: recordStartOffset,
-      endOffset,
-    });
-    cells = [];
-    cellEnds = [];
-    recordColumnCount = 0;
-    field = "";
-    atFieldStart = true;
-    hasPendingField = false;
-    inQuotes = false;
-    afterClosingQuote = false;
-    quoteOpen = null;
-    recordIssueStartCount = totalIssues;
-  };
-
-  let stoppedForRowCap = false;
-
-  while (index < length) {
-    const ch = text[index];
-
-    if (inQuotes) {
-      if (ch === "\"") {
-        const next = text[index + 1];
-        if (next === "\"") {
-          field += "\"";
-          index += 2;
-          column += 2;
-          continue;
-        }
-        if (
-          next === undefined
-          || next === delimiter
-          || next === "\n"
-          || next === "\r"
-        ) {
-          inQuotes = false;
-          afterClosingQuote = true;
-          quoteOpen = null;
-          index += 1;
-          column += 1;
-          continue;
-        }
-        recordIssue("unexpected_char_after_quote", line, column + 1, index + 1);
-        inQuotes = false;
-        afterClosingQuote = true;
-        quoteOpen = null;
-        index += 1;
-        column += 1;
-        continue;
-      }
-
-      if (ch === "\r") {
-        const step = text[index + 1] === "\n" ? 2 : 1;
-        field += "\n";
-        index += step;
-        line += 1;
-        column = 1;
-        continue;
-      }
-
-      if (ch === "\n") {
-        field += "\n";
-        index += 1;
-        line += 1;
-        column = 1;
-        continue;
-      }
-
-      field += ch;
-      index += 1;
-      column += 1;
-      continue;
-    }
-
-    if (ch === delimiter) {
-      pushCell(index);
-      field = "";
-      atFieldStart = true;
-      afterClosingQuote = false;
-      hasPendingField = true;
-      index += 1;
-      column += 1;
-      continue;
-    }
-
-    if (ch === "\r" || ch === "\n") {
-      const step = ch === "\r" && text[index + 1] === "\n" ? 2 : 1;
-      finishRecord(index);
-      index += step;
-      line += 1;
-      column = 1;
-      recordStartLine = line;
-      recordStartOffset = index;
-      if (records.length >= maxStoredRecords && index < length) {
-        stoppedForRowCap = true;
-        break;
-      }
-      continue;
-    }
-
-    if (ch === "\"") {
-      if (atFieldStart) {
-        inQuotes = true;
-        atFieldStart = false;
-        hasPendingField = true;
-        quoteOpen = { line, column, offset: index };
-        index += 1;
-        column += 1;
-        continue;
-      }
-      if (!afterClosingQuote) {
-        recordIssue("unescaped_quote", line, column, index);
-      }
-      field += "\"";
-      atFieldStart = false;
-      hasPendingField = true;
-      index += 1;
-      column += 1;
-      continue;
-    }
-
-    field += ch;
-    atFieldStart = false;
-    hasPendingField = true;
-    index += 1;
-    column += 1;
-  }
-
-  if (!stoppedForRowCap) {
-    const hasTrailingRecord = recordColumnCount > 0 || field.length > 0 || hasPendingField || inQuotes;
-    if (hasTrailingRecord) {
-      if (sourceTruncated && records.length > 0) {
-        // The preview slice stopped mid-record at the byte/char cap; drop the incomplete tail record
-        // and any syntax issues belonging only to that cut-off tail.
-        while (issues.length > 0 && issues[issues.length - 1].offset >= recordStartOffset) {
-          issues.pop();
-        }
-        totalIssues = recordIssueStartCount;
-      } else {
-        if (inQuotes && quoteOpen && !sourceTruncated) {
-          recordIssue("unclosed_quote", quoteOpen.line, quoteOpen.column, quoteOpen.offset);
-        }
-        finishRecord(length, !sourceTruncated);
-      }
-    }
-  }
-
-  // Treat a file containing only a single empty newline ("\n" or "\r\n") as empty.
-  if (
-    records.length === 1
-    && !stoppedForRowCap
-    && !sourceTruncated
-    && records[0].columnCount === 1
-    && records[0].cells[0] === ""
-    && records[0].startOffset === records[0].endOffset
-    && totalIssues === 0
-  ) {
-    return {
-      records: [],
-      totalRecords: 0,
-      maxColumns: 0,
-      truncatedByRows: false,
-      issues: [],
-      totalIssues: 0,
-    };
-  }
-
-  let totalRecords = records.length;
-  let truncatedByRows = stoppedForRowCap;
-
-  if (stoppedForRowCap && countRemainingRecords) {
-    const extraRecords = countRemainingCSVRecords(text, index, delimiter);
-    totalRecords += extraRecords;
-    truncatedByRows = extraRecords > 0;
-  }
-
-  return {
-    records,
-    totalRecords,
-    maxColumns: maxDetectedColumns,
-    truncatedByRows,
-    issues,
-    totalIssues,
-  };
-}
-
-function countRemainingCSVRecords(text, startIndex, delimiter) {
-  const length = text.length;
-  let index = startIndex;
-  let count = 0;
-  let inQuotes = false;
-  let atFieldStart = true;
-  let hasContentInRecord = false;
-
-  while (index < length) {
-    const ch = text[index];
-    if (inQuotes) {
-      if (ch === "\"") {
-        if (text[index + 1] === "\"") {
-          index += 2;
-          continue;
-        }
-        inQuotes = false;
-        index += 1;
-        continue;
-      }
-      index += 1;
-      continue;
-    }
-
-    if (ch === delimiter) {
-      atFieldStart = true;
-      hasContentInRecord = true;
-      index += 1;
-      continue;
-    }
-
-    if (ch === "\r" || ch === "\n") {
-      const step = ch === "\r" && text[index + 1] === "\n" ? 2 : 1;
-      count += 1;
-      atFieldStart = true;
-      hasContentInRecord = false;
-      index += step;
-      continue;
-    }
-
-    if (ch === "\"" && atFieldStart) {
-      inQuotes = true;
-      atFieldStart = false;
-      hasContentInRecord = true;
-      index += 1;
-      continue;
-    }
-
-    atFieldStart = false;
-    hasContentInRecord = true;
-    index += 1;
-  }
-
-  if (hasContentInRecord || inQuotes) {
-    count += 1;
-  }
-  return count;
 }
 
 function countPhysicalLines(text) {

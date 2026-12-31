@@ -6,10 +6,14 @@ function sameTable(left, right) {
     && left.parsed.delimiterMode === right.parsed.delimiterMode && left.hasHeaderRow === right.hasHeaderRow;
 }
 
+function recordAt(parsed, row) {
+  return parsed.recordAt ? parsed.recordAt(row) : parsed.records[row];
+}
+
 function sameRow(displayed, current, row) {
   if (!sameTable(displayed, current)) return false;
-  const before = displayed.parsed.records[row];
-  const after = current.parsed.records[row];
+  const before = recordAt(displayed.parsed, row);
+  const after = recordAt(current.parsed, row);
   return before?.editable && after?.editable && before.startOffset === after.startOffset
     && before.endOffset === after.endOffset && before.columnCount === after.columnCount
     && before.cellEnds.every((end, i) => end === after.cellEnds[i] && before.cells[i] === after.cells[i]);
@@ -18,16 +22,16 @@ function sameRow(displayed, current, row) {
 function visibleSize(source) {
   const { parsed, hasHeaderRow } = source;
   return {
-    rows: Math.min(parsed.records.length, parsed.rowLimit + Number(hasHeaderRow)),
+    rows: parsed.recordAt ? parsed.totalRecords : Math.min(parsed.records.length, parsed.rowLimit + Number(hasHeaderRow)),
     columns: Math.min(parsed.maxColumns, parsed.columnLimit),
   };
 }
 
-function cellAt(source, row, column) {
+function cellAt(source, row, column, largeEdits) {
   const { rows, columns } = visibleSize(source);
   if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || row >= rows || column < 0 || column >= columns) return null;
-  const record = source.parsed.records[row];
-  if (!record.editable) return null;
+  const record = recordAt(source.parsed, row);
+  if (source.parsed.readOnly || !record?.editable) return null;
 
   // Short records are padded for display. Materialize only the separators needed
   // to reach the requested column, and only if the user actually enters a value.
@@ -41,9 +45,13 @@ function cellAt(source, row, column) {
     startLineNumber: from.lineNumber, startColumn: from.column,
     endLineNumber: to.lineNumber, endColumn: to.column,
   };
+  const raw = source.model.getValueInRange(range);
+  const wasQuoted = raw.startsWith('"');
+  const value = source.parsed.streamed
+    ? largeEdits.decode(raw, wasQuoted)
+    : record.cells[column] ?? "";
   return {
-    source, row, column, range, missing, value: record.cells[column] ?? "",
-    wasQuoted: source.model.getValueInRange(range).startsWith('"'),
+    source, row, column, range, missing, recordStart: record.startOffset, value, wasQuoted,
     onlyField: record.columnCount === 1 && column === 0,
   };
 }
@@ -60,7 +68,7 @@ function replacementFor(cell, value) {
 
 // Owns no document text. The visible field holds its draft and Monaco owns every
 // confirmed edit, including undo, dirty state and the normal native save path.
-export function createCSVCellEdits({ currentPreview, currentEditor, refresh }) {
+export function createCSVCellEdits({ currentPreview, currentEditor, refresh, largeEdits }) {
   let input = null;
 
   function writableSource() {
@@ -82,16 +90,24 @@ export function createCSVCellEdits({ currentPreview, currentEditor, refresh }) {
   }
 
   return {
+    focusDocument(cell) {
+      const editor = currentEditor();
+      if (editor?.getModel() === cell.source.model) editor.focus();
+    },
+
     begin(displayed, row, column) {
       let source = writableSource();
+      if (displayed?.parsed.streamed || source?.parsed.streamed) {
+        if (!source || source !== displayed || !largeEdits?.request()) return null;
+      }
       if (!sameTable(displayed, source) || displayed.version !== source.version) {
         refresh();
         source = writableSource();
         // Undo/redo and edits elsewhere can arrive before the delayed repaint.
         // Accept the double-click only if the visible record still matches the latest text.
-        if (!sameRow(displayed, source, row)) return null;
+        if (source?.parsed.streamed || !sameRow(displayed, source, row)) return null;
       }
-      const cell = cellAt(source, row, column);
+      const cell = cellAt(source, row, column, largeEdits);
       if (cell) currentEditor().focus(); // Route File > Save and Edit > Undo to the primary document.
       return cell;
     },
@@ -100,11 +116,12 @@ export function createCSVCellEdits({ currentPreview, currentEditor, refresh }) {
       if (value === cell.value) return true;
       const latest = writableSource();
       if (!sameTable(cell.source, latest) || cell.source.version !== latest.version) return false;
+      if (latest.parsed.streamed && !largeEdits?.allowed()) return false;
       const editor = currentEditor();
       editor.pushUndoStop();
       const applied = editor.executeEdits("csv-cell", [{ range: cell.range, text: replacementFor(cell, value) }]);
       editor.pushUndoStop();
-      if (applied) refresh(); // Tab can start the next field before the debounced preview runs.
+      if (applied) refresh(cell); // Tab can start the next field before the debounced preview runs.
       return applied;
     },
 
@@ -112,11 +129,12 @@ export function createCSVCellEdits({ currentPreview, currentEditor, refresh }) {
       const source = writableSource();
       if (!source || source.model !== cell.source.model || source.parsed.delimiter !== cell.source.parsed.delimiter
         || source.hasHeaderRow !== cell.source.hasHeaderRow) return null;
+      if (source.parsed.streamed && !largeEdits?.allowed()) return null;
       const { columns } = visibleSize(source);
       const step = backwards ? -1 : 1;
-      if (key === "Enter") return cellAt(source, cell.row + step, cell.column);
+      if (key === "Enter") return cellAt(source, cell.row + step, cell.column, largeEdits);
       const index = cell.row * columns + cell.column + step;
-      return cellAt(source, Math.floor(index / columns), index % columns);
+      return cellAt(source, Math.floor(index / columns), index % columns, largeEdits);
     },
 
     attach(field) {
@@ -130,5 +148,27 @@ export function createCSVCellEdits({ currentPreview, currentEditor, refresh }) {
     },
 
     handleHistory,
+    beforeNativeMessage(type, payload) {
+      if (!input) return false;
+      const leavingDocument = input.cell.source.documentKey !== payload.documentID;
+      switch (type) {
+        case "performEditorCommand":
+        case "performWebTextInputCommand":
+          return handleHistory(payload.command);
+        case "upsertDocument":
+        case "openStreamedDocument":
+        case "showStreamedDocumentPlaceholder":
+        case "activateDocument":
+          if (leavingDocument && payload.activate !== false) input.finish();
+          break;
+        case "setPreviewState":
+          if (leavingDocument || !payload.isVisible || payload.kind !== "csv") input.finish();
+          break;
+        case "showDiff":
+          input.finish();
+          break;
+      }
+      return false;
+    },
   };
 }

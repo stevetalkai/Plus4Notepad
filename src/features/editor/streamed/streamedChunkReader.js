@@ -95,7 +95,7 @@ function createChunkDecoder(encodingLabel) {
  * 顺序分段读取整个文件并解码。
  *
  * @param {object} options
- * @param {(start: number, endInclusive: number) => Promise<{bytes: Uint8Array, total?: number}>} options.fetchRange
+ * @param {(start: number, endInclusive: number) => Promise<{bytes: Uint8Array, total?: number, release?: () => void}>} options.fetchRange
  * @param {number} options.totalBytes 文件字节数
  * @param {number} options.chunkBytes 每次请求的字节数
  * @param {string} options.encodingLabel WHATWG 编码标签
@@ -106,6 +106,7 @@ function createChunkDecoder(encodingLabel) {
  */
 export async function readStreamedText({
   fetchRange,
+  matchUTF8,
   totalBytes,
   chunkBytes,
   encodingLabel,
@@ -123,6 +124,9 @@ export async function readStreamedText({
   }
 
   const decode = createChunkDecoder(encodingLabel);
+  // Split bytes before decoding. Slicing a large string can retain the entire
+  // original allocation, even when the editor only needs a short piece.
+  const decodeStep = Math.max(60 * 1024, maxTextChunkChars);
   let characterCount = 0;
   const chunker = createTextChunker((text) => {
     characterCount += text.length;
@@ -131,33 +135,58 @@ export async function readStreamedText({
 
   let total = totalBytes;
   let offset = 0;
+  let atUTF8Boundary = false;
   onProgress(0, total);
 
-  while (offset < total) {
-    throwIfAborted(signal);
-    const endInclusive = Math.min(offset + chunkBytes, total) - 1;
-    const result = await fetchRange(offset, endInclusive);
-    throwIfAborted(signal);
+  const request = async start => fetchRange(start, Math.min(start + chunkBytes, total) - 1);
+  throwIfAborted(signal);
+  let pending = total > 0 ? request(0) : null;
+  while (pending) {
+    const result = await pending;
+    pending = null;
+    try {
+      throwIfAborted(signal);
 
-    const bytes = result?.bytes;
-    if (!bytes || bytes.length === 0) {
-      // 服务器没有前进：继续请求只会死循环。
-      throw new Error(`Range ${offset}-${endInclusive} returned no data`);
-    }
-    // 文件在加载期间被截短时，以服务器报告的总长为准，绝不超过最初的大小。
-    if (Number.isFinite(result.total) && result.total >= 0 && result.total < total) {
-      total = result.total;
-    }
+      const bytes = result?.bytes;
+      if (!bytes || bytes.length === 0) {
+        // 服务器没有前进：继续请求只会死循环。
+        throw new Error(`Range ${offset}-${Math.min(offset + chunkBytes, total) - 1} returned no data`);
+      }
+      // 文件在加载期间被截短时，以服务器报告的总长为准，绝不超过最初的大小。
+      if (Number.isFinite(result.total) && result.total >= 0 && result.total < total) {
+        total = result.total;
+      }
 
-    // 服务器可能把区间截短，按实际返回的字节数推进。
-    const usable = Math.min(bytes.length, total - offset);
-    if (usable <= 0) {
-      break;
+      // 服务器可能把区间截短，按实际返回的字节数推进。
+      const usable = Math.min(bytes.length, total - offset);
+      if (usable <= 0) {
+        break;
+      }
+      // 只预读一段。拿到实际长度后再发请求，让本地传输与当前段建索引、压缩重叠。
+      const next = offset + usable;
+      if (next < total) pending = request(next);
+      const slice = usable === bytes.length ? bytes : bytes.subarray(0, usable);
+      // 首块永远正常解码以处理 BOM。前一块以 ASCII 结束时，解码器里
+      // 一定没有半个 UTF-8 字符。匹配成功的块本身也是完整的 UTF-8。
+      const parts = atUTF8Boundary && matchUTF8?.(slice);
+      if (parts) {
+        for (const part of parts) chunker.push(part);
+      } else {
+        for (let i = 0; i < slice.length; i += decodeStep) {
+          chunker.push(decode(slice.subarray(i, i + decodeStep), { stream: true }));
+        }
+      }
+      atUTF8Boundary = encodingLabel === "utf-8" && slice[usable - 1] < 0x80;
+      offset = next;
+      onProgress(offset, total);
+      throwIfAborted(signal);
+    } catch (error) {
+      // 当前段解码失败或回调中取消时，预读的响应不会再进入循环。
+      pending?.then(unused => unused?.release?.(), () => {});
+      throw error;
+    } finally {
+      result?.release?.();
     }
-    const slice = usable === bytes.length ? bytes : bytes.subarray(0, usable);
-    chunker.push(decode(slice, { stream: true }));
-    offset += usable;
-    onProgress(offset, total);
   }
 
   throwIfAborted(signal);

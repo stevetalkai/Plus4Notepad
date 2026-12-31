@@ -3,9 +3,13 @@ import {
   useState,
 } from "react";
 
+import { CSVTableRows } from "./CSVTableRows.jsx";
 import { CSVCellInput } from "./CSVCellInput.jsx";
 import { resolveCSVPreviewLocalization } from "./localization.js";
 import { buildCSVTableView, CSVDelimiterMode } from "./parser.js";
+import { contributions } from "../../extensions.js";
+import { CSVChart } from "./chart/CSVChart.jsx";
+import { chartLabels } from "./chart/labels.js";
 import "./CSVTablePreview.css";
 
 export function CSVTablePreview({ preview, tools, interfaceLanguages }) {
@@ -17,6 +21,10 @@ export function CSVTablePreview({ preview, tools, interfaceLanguages }) {
     () => resolveCSVPreviewLocalization(interfaceLanguages),
     [interfaceLanguages]
   );
+  const [chart, setChart] = useState(null);
+  const labels = useMemo(() => chartLabels(), [interfaceLanguages]);
+  const Chart = contributions("csvChart")[0] ?? CSVChart;
+  const showingChart = chart && chart.documentKey === editSource?.documentKey;
   const [activeCell, setActiveCell] = useState(null);
   const sourceChanged = activeCell && (activeCell.source.version !== editSource?.version
     || activeCell.source.model !== editSource?.model);
@@ -33,7 +41,13 @@ export function CSVTablePreview({ preview, tools, interfaceLanguages }) {
     || view.detectedDelimiter;
   const primaryIssue = view.issues?.[0] || null;
 
+  function openChart(column) {
+    if (!latestView?.headers[column] || !cellEdits?.finishPending()) return;
+    setChart({ documentKey: editSource.documentKey, column });
+  }
+
   function openCell(event) {
+    if (!tableLabels.hint) return;
     if (event.target.closest("button, textarea")) return;
     const target = event.target.closest("[data-col-index]");
     const row = target?.closest("tr[data-editable='true']");
@@ -55,7 +69,7 @@ export function CSVTablePreview({ preview, tools, interfaceLanguages }) {
 
   return (
     <section
-      className="csv-preview"
+      className={showingChart ? "csv-preview csv-chart-open" : "csv-preview"}
       aria-label={localization.title}
       data-csv-delimiter={view.delimiter}
       data-csv-header={String(hasHeaderRow)}
@@ -102,6 +116,13 @@ export function CSVTablePreview({ preview, tools, interfaceLanguages }) {
             <span>{localization.headerRowLabel}</span>
           </label>
 
+          {!view.isEmpty && <button type="button" className="csv-chart-button"
+            data-testid="csv-open-chart" onClick={() => openChart(0)}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M1 8h3v7H1zM6 1h3v14H6zM11 5h3v10h-3z" />
+            </svg>
+            {labels.open}
+          </button>}
           {tools?.actions}
         </div>
       </header>
@@ -175,7 +196,9 @@ export function CSVTablePreview({ preview, tools, interfaceLanguages }) {
           className="csv-preview-table-wrap"
           data-testid="csv-table-scroll"
         >
-          <table className="csv-preview-table" onDoubleClick={openCell}>
+          <table onDoubleClick={openCell}
+            className={view.shownRows > 120 ? "csv-preview-table csv-windowed" : "csv-preview-table"}
+            style={view.shownRows > 120 ? { minWidth: 80 + 160 * view.shownColumns } : undefined}>
             <thead>
               <tr data-record-index={0} data-editable={hasHeaderRow && view.headers[0]?.editable}
                 title={hasHeaderRow && view.headers[0]?.editable ? tableLabels.hint : undefined}>
@@ -198,6 +221,13 @@ export function CSVTablePreview({ preview, tools, interfaceLanguages }) {
                       <div className="csv-header-cell-inner">
                         {cellContent(header.isGenerated ? -1 : 0, header.index,
                           <span className="csv-header-cell-label">{headerLabel}</span>)}
+                        <button type="button" className="csv-header-chart"
+                          title={labels.open + " · " + headerLabel} aria-label={labels.open + " · " + headerLabel}
+                          onClick={() => openChart(header.index)}>
+                          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                            <path d="M1 8h3v7H1zM6 1h3v14H6zM11 5h3v10h-3z" />
+                          </svg>
+                        </button>
                         {tools && <button
                           type="button"
                           className="csv-header-check"
@@ -214,41 +244,14 @@ export function CSVTablePreview({ preview, tools, interfaceLanguages }) {
                 })}
               </tr>
             </thead>
-            <tbody>
-              {view.rows.length === 0 ? (
-                <tr className="csv-preview-no-data-row">
-                  <td colSpan={view.shownColumns + 1}>{localization.noDataRows}</td>
-                </tr>
-              ) : (
-                view.rows.map(row => (
-                  <tr
-                    key={row.rowNumber}
-                    data-record-index={row.recordIndex}
-                    data-editable={row.editable}
-                    title={row.editable ? tableLabels.hint : undefined}
-                    data-source-line={row.sourceLine}
-                    className={(activeCell ? activeCell.row === row.recordIndex : selectedLine === row.sourceLine) ? "is-selected" : undefined}
-                    onClick={() => selectRow?.(row)}
-                  >
-                    <th scope="row" className="csv-preview-rownum">
-                      {row.rowNumber}
-                    </th>
-                    {row.cells.map((cell, colIndex) => (
-                      <td
-                        key={colIndex}
-                        data-col-index={colIndex}
-                        className={cell === "" ? "is-empty" : undefined}
-                      >
-                        {cellContent(row.recordIndex, colIndex, cell)}
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              )}
-            </tbody>
+            <CSVTableRows view={view} streamed={editSource.parsed.streamed} activeCell={activeCell} selectedLine={selectedLine} selectRow={selectRow}
+              cellContent={cellContent} hint={tableLabels.hint} emptyLabel={localization.noDataRows} />
           </table>
         </div>
       )}
+      {showingChart && <Chart key={editSource.documentKey + "/" + view.headers.length} source={editSource}
+        column={Math.min(chart.column, view.headers.length - 1)} labels={labels} close={() => setChart(null)}
+        names={view.headers.map(header => header.text || localization.columnHeader(header.index + 1))} />}
     </section>
   );
 }

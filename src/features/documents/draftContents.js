@@ -1,3 +1,4 @@
+import { withSnapshot } from '../editor/streamed/blockRegistry.js';
 import { snapshotText } from '../editor/streamed/saveBuffer.js';
 import { documentText } from './formatOperations.js';
 
@@ -11,9 +12,9 @@ export function draftContents(session, entry) {
   if (!usesDraftFile(entry)) return { text: documentText(entry), encoding, eol };
   const previous = entry.draftCache;
   if (previous?.revision === revision && previous.eol === eol && previous.encoding === encoding) return previous.contents;
-  const snapshot = entry.buffer.createSnapshot(false), platform = session.platform;
+  const platform = session.platform;
   const streamed = !!entry.metadata.streamed;
-  const contents = (async () => {
+  const contents = withSnapshot(entry.buffer, async snapshot => {
     const token = await platform.beginDraft();
     let index = 0;
     try {
@@ -23,7 +24,7 @@ export function draftContents(session, entry) {
       await platform.finishDraft({ token, chunks: index, commit: false }).catch(() => {});
       throw error;
     }
-  })();
+  });
   contents.catch(() => { if (entry.draftCache?.contents === contents) entry.draftCache = null; });
   entry.draftCache = { revision, eol, encoding, contents };
   return contents;

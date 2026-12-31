@@ -8,8 +8,8 @@ export function documentPreviewKind(entry) {
   if (entry?.metadata?.unloaded) return null;
   if (isImagePreviewEntry(entry) && !entry.metadata.streamed) return 'image';
   if (isSQLEntry(entry) || (entry?.buffer && !entry.buffer.isDisposed?.() && /\.sql$/iu.test(entry.metadata?.name))) return 'sql';
-  if (entry?.metadata?.streamed) return null;
   if (/\.[ct]sv$/iu.test(entry?.metadata?.name) && entry?.buffer && !entry.buffer.isDisposed?.()) return 'csv';
+  if (entry?.metadata?.streamed) return null;
   if (entry?.buffer?.performanceLarge) return null;
   return structuredPreviewKind(entry) ?? (isMarkdownPreviewEntry(entry) ? 'markdown' : isHTMLPreviewEntry(entry) ? 'html' : null);
 }

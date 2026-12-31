@@ -23,6 +23,17 @@ export function CSVCellInput({ cell, edits, labels, accessibleName, onMove, sour
   const typed = useRef(false);
   const [conflict, setConflict] = useState(false);
 
+  const leave = useCallback(next => {
+    finished.current = true;
+    const input = inputRef.current;
+    // WebKit may omit focusout when React removes the focused textarea.
+    // Return keyboard commands to this document before unmounting it.
+    if (!next && input && input.ownerDocument.activeElement === input) {
+      edits.focusDocument(cell);
+    }
+    onMove(next);
+  }, [cell, edits, onMove]);
+
   const finish = useCallback((key, backwards = false) => {
     if (finished.current) return true;
     const input = inputRef.current;
@@ -31,10 +42,9 @@ export function CSVCellInput({ cell, edits, labels, accessibleName, onMove, sour
       setConflict(true);
       return false;
     }
-    finished.current = true;
-    onMove(key ? edits.adjacent(cell, key, backwards) : null);
+    leave(key ? edits.adjacent(cell, key, backwards) : null);
     return true;
-  }, [cell, edits, onMove]);
+  }, [cell, edits, leave]);
 
   useLayoutEffect(() => {
     const input = inputRef.current;
@@ -56,8 +66,7 @@ export function CSVCellInput({ cell, edits, labels, accessibleName, onMove, sour
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      finished.current = true;
-      onMove(null);
+      leave(null);
     } else if (event.key === "Tab" || event.key === "Enter") {
       event.preventDefault();
       event.stopPropagation();

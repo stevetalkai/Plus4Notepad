@@ -33,6 +33,7 @@ fn every_registered_command_is_declared_and_allowed() {
     let capabilities = [
         include_str!("../capabilities/main.json"),
         include_str!("../capabilities/script.json"),
+        include_str!("../capabilities/prompter.json"),
     ]
     .concat();
     let missing: Vec<_> = commands

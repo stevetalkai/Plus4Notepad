@@ -42,11 +42,11 @@ function fixture(original, options = {}) {
   function refresh() {
     preview = {
       model, version, documentKey: "doc", hasHeaderRow: options.hasHeaderRow !== false,
-      parsed: parseCSVText(text, options),
+      parsed: { ...parseCSVText(text, options), streamed: Boolean(options.streamed) },
     };
   }
   refresh();
-  const edits = createCSVCellEdits({ currentPreview: () => preview, currentEditor: () => editor, refresh });
+  const edits = createCSVCellEdits({ largeEdits: options.largeEdits, currentPreview: () => preview, currentEditor: () => editor, refresh });
   return {
     begin: (row, column) => edits.begin(preview, row, column), edits, changes,
     text: () => text,
@@ -124,4 +124,23 @@ test("double-click after undo and redo revalidates an identical visible record i
   assert.equal(field.value, "Lee");
   assert.ok(f.edits.commit(field, "003"));
   assert.equal(f.text(), "id,name\n1,Kat\n2,003");
+});
+
+test("streamed models require a range editing extension at open and commit", () => {
+  const text = "item,value\nA,2";
+  assert.equal(fixture(text, { streamed: true }).begin(1, 1), null);
+  let allowed = false;
+  const largeEdits = { request: () => allowed, allowed: () => allowed, decode: value => value };
+  const f = fixture(text, { streamed: true, largeEdits });
+  assert.equal(f.begin(1, 1), null);
+  allowed = true;
+  const cell = f.begin(1, 1);
+  assert.equal(cell.value, "2");
+  allowed = false;
+  assert.equal(f.edits.commit(cell, "3"), false);
+  assert.equal(f.edits.adjacent(cell, "Tab", true), null);
+  assert.equal(f.text(), text);
+  allowed = true;
+  assert.equal(f.edits.commit(cell, "3"), true);
+  assert.equal(f.text(), "item,value\nA,3");
 });

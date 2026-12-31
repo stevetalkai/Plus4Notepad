@@ -6,6 +6,7 @@ import { installEditorShortcuts } from './editorShortcuts.js';
 import { installEditorClipboard } from './editorClipboard.js';
 import { installEditorSelectionMenu } from './editorSelectionMenu.js';
 import { installEditorSearchMenu } from '../search/editorSearchMenu.js';
+import { installPrompterMenu } from '../prompter/editorMenu.js';
 import { installEditorScriptMenu } from '../scripts/editorScriptMenu.js';
 import { installEditorAIMenu } from '../ai/editorAIMenu.js';
 import { installEditorTextTransformMenu } from '../textActions/editorTextTransformMenu.js';
@@ -116,6 +117,7 @@ export function MonacoEditor({ model, name, ending, revision, theme, themePackId
     const removeClipboard = installEditorClipboard(instance, host.current, (id) => callbacks.current.onEditorAction?.(id));
     const removeSelectionMenu = installEditorSelectionMenu(instance);
     const removeSearchMenu = installEditorSearchMenu(instance, (id) => callbacks.current.onEditorAction?.(id));
+    const removePrompterMenu = installPrompterMenu(instance, id => callbacks.current.onEditorAction?.(id));
     const removeScriptMenu = installEditorScriptMenu(instance, (id) => callbacks.current.onEditorAction?.(id));
     const removeAIMenu = installEditorAIMenu(instance, (id) => callbacks.current.onEditorAction?.(id));
     const removeTextTransforms = installEditorTextTransformMenu(instance, (id) => callbacks.current.onEditorAction?.(id));
@@ -124,7 +126,7 @@ export function MonacoEditor({ model, name, ending, revision, theme, themePackId
     return () => {
       statisticsScheduler.dispose();
       cursor.dispose(); selection.dispose(); content.dispose(); changedModel.dispose(); language.dispose(); options.dispose(); removeShortcuts();
-      focus.dispose(); removeClipboard(); removeSelectionMenu(); removeSearchMenu(); removeScriptMenu(); removeAIMenu(); removeExtensionMenus.forEach(remove => remove()); columnMode.dispose();
+      focus.dispose(); removeClipboard(); removeSelectionMenu(); removeSearchMenu(); removePrompterMenu(); removeScriptMenu(); removeAIMenu(); removeExtensionMenus.forEach(remove => remove()); columnMode.dispose();
       removeTextTransforms();
       highlight.dispose();
       tools.forEach(tool => tool.dispose());

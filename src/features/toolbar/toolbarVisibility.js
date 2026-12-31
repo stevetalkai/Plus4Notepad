@@ -5,7 +5,7 @@ export const TOOLBAR_ITEMS = [
   ['saveAs', 'save-as', 'save_as', true], ['newTab', 'new', 'new_tab', true],
   ['search', 'find', 'search', true], ['bookmarks', 'bookmarks', 'bookmarks'],
   ['symbols', 'goto-symbol', 'symbols'], ['minimap', 'minimap', 'minimap'],
-  ['columnSelect', 'column-selection', 'column_selection'], ['snippets', 'snippets', 'snippets'],
+  ['columnSelect', 'column-selection', 'column_selection'], ['prompter', 'prompter', 'prompter_title'], ['snippets', 'snippets', 'snippets'],
   ['preview', 'preview', 'preview', true], ['fileHistory', 'history', 'file_history'],
   ['diff', 'compare', 'compare'], ['ai', 'ai', 'ai', true],
   ['editorLayout', 'editor-layout', 'editor_layout'],

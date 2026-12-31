@@ -3,21 +3,23 @@ import { CSV_PREVIEW_MAX_CHARS } from "./parser.js";
 export const CSV_PREVIEW_PARSE_DELAY_MS = 180;
 
 export function extractCSVModelSnapshot(model, maxChars = CSV_PREVIEW_MAX_CHARS) {
-  if (!model || model.isDisposed?.() || model.streamed) {
+  if (!model || model.isDisposed?.()) {
     return null;
   }
 
+  const streamed = Boolean(model.streamed);
+  if (streamed && (!model.getValueLength || !model.getPositionAt || !model.getValueInRange)) return null;
   const totalChars = model.getValueLength?.() ?? model.getValue().length;
   const totalLines = typeof model.getLineCount === "function"
     ? model.getLineCount()
     : 1;
 
   if (
-    totalChars > maxChars
+    (streamed || totalChars > maxChars)
     && typeof model.getPositionAt === "function"
     && typeof model.getValueInRange === "function"
   ) {
-    const endPosition = model.getPositionAt(maxChars);
+    const endPosition = model.getPositionAt(Math.min(totalChars, maxChars));
     const text = model.getValueInRange({
       startLineNumber: 1,
       startColumn: 1,
@@ -26,7 +28,8 @@ export function extractCSVModelSnapshot(model, maxChars = CSV_PREVIEW_MAX_CHARS)
     });
     return {
       text,
-      sourceTruncated: true,
+      sourceTruncated: totalChars > maxChars,
+      streamed,
       totalSourceChars: totalChars,
       totalSourceLines: totalLines,
     };
